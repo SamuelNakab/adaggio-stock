@@ -1,0 +1,276 @@
+import { Router } from 'express';
+import { rateLimit } from 'express-rate-limit';
+import { z } from 'zod';
+import { query } from '../db.js';
+import {
+  SESSION_COOKIE, checkAdminCredentials, createSession, destroySession, requireAdmin, changeAdminPassword, createPairingCode,
+} from '../auth.js';
+import {
+  stockOverview, listLoads, createLoad, approveLoad, rejectLoad, addWaste, adjustStock, recentMovements, voidOrderAdmin,
+} from '../services/stock.js';
+import { buildReport, MODES } from '../services/report.js';
+import { reportToXlsx, reportFilename } from '../services/xlsx.js';
+import { runDailyAlert } from '../services/alerts.js';
+import { getSettings, setSettings } from '../settings.js';
+import { badRequest, notFound, unauthorized } from '../errors.js';
+import { parseDate } from '../time.js';
+
+const r = Router();
+
+const parse = (schema, data) => {
+  const out = schema.safeParse(data);
+  if (!out.success) throw badRequest('DATOS_INVALIDOS', out.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '));
+  return out.data;
+};
+
+const loginLimiter = rateLimit({ windowMs: 15 * 60e3, limit: 10, standardHeaders: true, legacyHeaders: false });
+
+const cookieOpts = (maxAge) => ({
+  httpOnly: true,
+  secure: process.env.NODE_ENV === 'production',
+  sameSite: 'strict',
+  path: '/',
+  ...(maxAge ? { maxAge } : {}),
+});
+
+r.post('/login', loginLimiter, async (req, res) => {
+  const b = parse(z.object({ user: z.string().max(100), password: z.string().max(200) }), req.body);
+  if (!(await checkAdminCredentials(b.user, b.password))) throw unauthorized('CREDENCIALES_INVALIDAS', 'Usuario o contraseña incorrectos');
+  const { token, maxAgeMs } = await createSession();
+  res.cookie(SESSION_COOKIE, token, cookieOpts(maxAgeMs));
+  res.json({ ok: true, user: process.env.ADMIN_USER });
+});
+
+r.post('/logout', async (req, res) => {
+  await destroySession(req.cookies?.[SESSION_COOKIE]);
+  res.clearCookie(SESSION_COOKIE, cookieOpts());
+  res.json({ ok: true });
+});
+
+r.use(requireAdmin);
+
+r.get('/me', (_req, res) => res.json({ user: process.env.ADMIN_USER }));
+
+r.post('/password', async (req, res) => {
+  const b = parse(z.object({ current: z.string().max(200), next: z.string().min(8).max(200) }), req.body);
+  await changeAdminPassword(b.current, b.next);
+  const { token, maxAgeMs } = await createSession();
+  res.cookie(SESSION_COOKIE, token, cookieOpts(maxAgeMs));
+  res.json({ ok: true });
+});
+
+// ---------- Stock ----------
+
+r.get('/stock', async (_req, res) => {
+  const flavors = await stockOverview();
+  const pending = await query(`SELECT COUNT(*) AS n FROM stock_loads WHERE status = 'pending'`);
+  const lastAlert = await query(`SELECT sent_at, ok, detail FROM alert_log WHERE channel = 'whatsapp' ORDER BY sent_at DESC LIMIT 1`);
+  res.json({
+    flavors,
+    summary: {
+      red: flavors.filter((f) => f.active && f.status === 'red').length,
+      yellow: flavors.filter((f) => f.active && f.status === 'yellow').length,
+      pending_loads: pending.rows[0].n,
+      last_alert: lastAlert.rows[0] || null,
+    },
+  });
+});
+
+// ---------- Cargas ----------
+
+r.get('/stock-loads', async (req, res) => {
+  const status = req.query.status ? parse(z.enum(['pending', 'approved', 'rejected']), req.query.status) : undefined;
+  res.json({ loads: await listLoads({ status, limit: 200 }) });
+});
+
+r.post('/stock-loads', async (req, res) => {
+  const b = parse(z.object({ id: z.uuid().optional(), flavor_id: z.number().int().positive(), kg: z.number().positive().max(1000) }), req.body);
+  const load = await createLoad({ id: b.id, flavorId: b.flavor_id, grams: b.kg * 1000, source: 'panel' });
+  res.status(201).json({ load });
+});
+
+r.post('/stock-loads/:id/approve', async (req, res) => {
+  const id = parse(z.uuid(), req.params.id);
+  const b = parse(z.object({ kg: z.number().positive().max(1000).optional() }), req.body || {});
+  res.json(await approveLoad(id, b.kg != null ? b.kg * 1000 : undefined));
+});
+
+r.post('/stock-loads/:id/reject', async (req, res) => {
+  const id = parse(z.uuid(), req.params.id);
+  res.json(await rejectLoad(id));
+});
+
+// ---------- Mermas, ajustes y movimientos ----------
+
+r.post('/waste', async (req, res) => {
+  const b = parse(z.object({
+    flavor_id: z.number().int().positive(),
+    grams: z.number().positive().max(100000),
+    reason: z.string().max(200).optional(),
+    occurred_at: z.iso.datetime({ offset: true }).optional(),
+  }), req.body);
+  res.status(201).json(await addWaste({ flavorId: b.flavor_id, grams: b.grams, reason: b.reason, occurredAt: b.occurred_at }));
+});
+
+r.post('/adjustments', async (req, res) => {
+  const b = parse(z.object({ flavor_id: z.number().int().positive(), real_kg: z.number().min(0).max(1000), note: z.string().max(200).optional() }), req.body);
+  res.status(201).json(await adjustStock({ flavorId: b.flavor_id, realGrams: b.real_kg * 1000, note: b.note }));
+});
+
+r.get('/movements', async (req, res) => {
+  const limit = Math.min(Number(req.query.limit) || 50, 500);
+  res.json({ movements: await recentMovements(limit) });
+});
+
+r.get('/orders', async (req, res) => {
+  const limit = Math.min(Number(req.query.limit) || 50, 500);
+  const { rows } = await query(
+    `SELECT o.id, o.size_code, s.label AS size_label, o.occurred_at, o.business_date, o.voided_at,
+            array_agg(f.name ORDER BY ofl.position) AS flavors
+     FROM orders o JOIN sizes s ON s.code = o.size_code
+     JOIN order_flavors ofl ON ofl.order_id = o.id JOIN flavors f ON f.id = ofl.flavor_id
+     GROUP BY o.id, s.label ORDER BY o.occurred_at DESC LIMIT $1`,
+    [limit],
+  );
+  res.json({ orders: rows });
+});
+
+r.post('/orders/:id/void', async (req, res) => {
+  const id = parse(z.uuid(), req.params.id);
+  res.json(await voidOrderAdmin(id));
+});
+
+// ---------- Sabores ----------
+
+r.get('/flavors', async (_req, res) => {
+  const { rows: categories } = await query('SELECT id, name FROM categories ORDER BY sort');
+  res.json({ categories, flavors: await stockOverview() });
+});
+
+r.post('/flavors', async (req, res) => {
+  const b = parse(z.object({
+    name: z.string().trim().min(1).max(60),
+    category_id: z.number().int().positive(),
+    yellow_pct: z.number().min(0).max(100).default(50),
+    red_pct: z.number().min(0).max(100).default(10),
+  }), req.body);
+  if (b.red_pct > b.yellow_pct) throw badRequest('UMBRALES_INVALIDOS', 'El rojo tiene que ser menor o igual que el amarillo');
+  const dup = await query('SELECT 1 FROM flavors WHERE lower(name) = lower($1)', [b.name]);
+  if (dup.rowCount) throw badRequest('SABOR_EXISTENTE', 'Ya existe un sabor con ese nombre');
+  const { rows } = await query(
+    `INSERT INTO flavors (name, category_id, yellow_pct, red_pct, sort)
+     VALUES ($1, $2, $3, $4, (SELECT COALESCE(MAX(sort),0)+1 FROM flavors WHERE category_id = $2)) RETURNING *`,
+    [b.name, b.category_id, b.yellow_pct, b.red_pct],
+  );
+  res.status(201).json({ flavor: rows[0] });
+});
+
+r.patch('/flavors/:id', async (req, res) => {
+  const id = parse(z.coerce.number().int().positive(), req.params.id);
+  const b = parse(z.object({
+    name: z.string().trim().min(1).max(60).optional(),
+    category_id: z.number().int().positive().optional(),
+    active: z.boolean().optional(),
+    yellow_pct: z.number().min(0).max(100).optional(),
+    red_pct: z.number().min(0).max(100).optional(),
+  }), req.body);
+  const { rows: [cur] } = await query('SELECT * FROM flavors WHERE id = $1', [id]);
+  if (!cur) throw notFound('SABOR_NO_ENCONTRADO');
+  const next = { ...cur, ...b };
+  if (next.red_pct > next.yellow_pct) throw badRequest('UMBRALES_INVALIDOS', 'El rojo tiene que ser menor o igual que el amarillo');
+  const { rows } = await query(
+    `UPDATE flavors SET name = $2, category_id = $3, active = $4, yellow_pct = $5, red_pct = $6 WHERE id = $1 RETURNING *`,
+    [id, next.name, next.category_id, next.active, next.yellow_pct, next.red_pct],
+  );
+  res.json({ flavor: rows[0] });
+});
+
+// ---------- Configuración ----------
+
+r.get('/sizes', async (_req, res) => {
+  const { rows } = await query('SELECT * FROM sizes ORDER BY sort');
+  res.json({ sizes: rows });
+});
+
+r.patch('/sizes/:code', async (req, res) => {
+  const b = parse(z.object({
+    grams: z.number().positive().max(5000).optional(),
+    extra_grams: z.number().min(0).max(1000).optional(),
+    max_flavors: z.number().int().min(1).max(6).optional(),
+  }), req.body);
+  const { rows: [cur] } = await query('SELECT * FROM sizes WHERE code = $1', [req.params.code]);
+  if (!cur) throw notFound('TAMANO_NO_ENCONTRADO');
+  const n = { ...cur, ...b };
+  if (cur.is_tasting) n.max_flavors = 1;
+  const { rows } = await query(
+    'UPDATE sizes SET grams = $2, extra_grams = $3, max_flavors = $4 WHERE code = $1 RETURNING *',
+    [cur.code, n.grams, n.extra_grams, n.max_flavors],
+  );
+  res.json({ size: rows[0] });
+});
+
+const publicSettings = (s) => ({
+  cutoff_hour: s.cutoff_hour,
+  whatsapp_enabled: s.whatsapp_enabled,
+  whatsapp_to: s.whatsapp_to,
+  whatsapp_time: s.whatsapp_time,
+  twilio_configured: Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_WHATSAPP_FROM),
+});
+
+r.get('/settings', async (_req, res) => {
+  res.json({ settings: publicSettings(await getSettings()) });
+});
+
+r.patch('/settings', async (req, res) => {
+  const b = parse(z.object({
+    cutoff_hour: z.number().int().min(0).max(12).optional(),
+    whatsapp_enabled: z.boolean().optional(),
+    whatsapp_to: z.string().regex(/^\+\d{8,15}$/, 'Formato +5491112345678').optional(),
+    whatsapp_time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Formato HH:MM').optional(),
+  }), req.body);
+  await setSettings({ query }, b);
+  res.json({ settings: publicSettings(await getSettings()) });
+});
+
+r.post('/whatsapp/test', async (_req, res) => {
+  res.json(await runDailyAlert({ force: true }));
+});
+
+// ---------- Tablets ----------
+
+r.get('/devices', async (_req, res) => {
+  const { rows } = await query('SELECT id, name, created_at, last_seen_at, revoked_at FROM devices ORDER BY created_at DESC');
+  res.json({ devices: rows });
+});
+
+r.post('/devices/pairing-code', async (_req, res) => {
+  res.status(201).json(await createPairingCode());
+});
+
+r.delete('/devices/:id', async (req, res) => {
+  const id = parse(z.uuid(), req.params.id);
+  await query('UPDATE devices SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL', [id]);
+  res.json({ ok: true });
+});
+
+// ---------- Reportes ----------
+
+function reportParams(q) {
+  const mode = parse(z.enum(MODES), q.mode || '7d');
+  if (mode === 'range' && (!parseDate(q.from) || !parseDate(q.to))) throw badRequest('FECHAS_INVALIDAS', 'Fechas inválidas (usá dd/mm/aaaa)');
+  return { mode, from: q.from, to: q.to };
+}
+
+r.get('/reports', async (req, res) => {
+  res.json(await buildReport(reportParams(req.query)));
+});
+
+r.get('/reports.xlsx', async (req, res) => {
+  const report = await buildReport(reportParams(req.query));
+  const buf = await reportToXlsx(report);
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename="${reportFilename(report)}"`);
+  res.send(buf);
+});
+
+export default r;

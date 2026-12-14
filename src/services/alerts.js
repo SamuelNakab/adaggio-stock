@@ -1,0 +1,102 @@
+import cron from 'node-cron';
+import { query } from '../db.js';
+import { getSettings } from '../settings.js';
+import { stockOverview, businessDateOf } from './stock.js';
+import { fmtDateTime, localHHMM, TZ } from '../time.js';
+
+const kg = (g) => (g / 1000).toFixed(3).replace('.', ',');
+
+/** Sabores activos en amarillo o rojo, y el texto del mensaje. */
+export async function buildLowStockMessage(now = new Date()) {
+  const flavors = (await stockOverview({ query }, { onlyActive: true })).filter((f) => f.status !== 'ok');
+  const red = flavors.filter((f) => f.status === 'red');
+  const yellow = flavors.filter((f) => f.status === 'yellow');
+  const lines = [`Adaggio · Stock bajo — ${fmtDateTime(now)}`];
+  if (red.length) {
+    lines.push('Rojo:');
+    for (const f of red) lines.push(`• ${f.name}: ${kg(f.stock_grams)} kg`);
+  }
+  if (yellow.length) {
+    lines.push('Amarillo:');
+    for (const f of yellow) lines.push(`• ${f.name}: ${kg(f.stock_grams)} kg`);
+  }
+  const list = [...red.map((f) => `${f.name} (rojo): ${kg(f.stock_grams)} kg`), ...yellow.map((f) => `${f.name} (amarillo): ${kg(f.stock_grams)} kg`)].join('\n');
+  return { count: flavors.length, text: lines.join('\n'), list, red, yellow };
+}
+
+/** Manda un WhatsApp por Twilio. Si faltan las credenciales, no manda y lo informa. */
+export async function sendWhatsApp(to, text, { list, dateLabel } = {}) {
+  const sid = process.env.TWILIO_ACCOUNT_SID;
+  const token = process.env.TWILIO_AUTH_TOKEN;
+  const from = process.env.TWILIO_WHATSAPP_FROM;
+  if (!sid || !token || !from) return { ok: false, skipped: true, detail: 'Twilio sin configurar' };
+
+  const body = new URLSearchParams();
+  body.set('From', from.startsWith('whatsapp:') ? from : `whatsapp:${from}`);
+  body.set('To', to.startsWith('whatsapp:') ? to : `whatsapp:${to}`);
+  // Con plantilla aprobada (necesaria para mensajes iniciados por el negocio):
+  // variable {{1}} = fecha y hora, {{2}} = lista de sabores.
+  if (process.env.TWILIO_CONTENT_SID) {
+    body.set('ContentSid', process.env.TWILIO_CONTENT_SID);
+    body.set('ContentVariables', JSON.stringify({ 1: dateLabel || '', 2: list || '' }));
+  } else {
+    body.set('Body', text);
+  }
+  const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Basic ${Buffer.from(`${sid}:${token}`).toString('base64')}`,
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
+    body,
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) return { ok: false, detail: `Twilio ${res.status}: ${json.message || 'error'}` };
+  return { ok: true, detail: json.sid };
+}
+
+/**
+ * Manda el aviso diario si corresponde. force=true lo manda igual (mensaje de prueba).
+ * Devuelve qué pasó; queda registrado en alert_log.
+ */
+export async function runDailyAlert({ force = false, now = new Date() } = {}) {
+  const settings = await getSettings();
+  const bdate = await businessDateOf({ query }, now, settings.cutoff_hour);
+  if (!force) {
+    if (!settings.whatsapp_enabled) return { sent: false, reason: 'desactivado' };
+    const already = await query('SELECT 1 FROM alert_log WHERE business_date = $1 AND channel = $2', [bdate, 'whatsapp']);
+    if (already.rowCount) return { sent: false, reason: 'ya enviado hoy' };
+  }
+  const msg = await buildLowStockMessage(now);
+  if (msg.count === 0 && !force) {
+    await query('INSERT INTO alert_log (business_date, channel, ok, detail) VALUES ($1, $2, true, $3)', [bdate, 'whatsapp', 'sin sabores bajos, no se mandó']);
+    return { sent: false, reason: 'sin sabores bajos' };
+  }
+  const text = msg.count === 0 ? `Adaggio · Mensaje de prueba — ${fmtDateTime(now)}\nNo hay sabores con stock bajo.` : msg.text;
+  const result = await sendWhatsApp(settings.whatsapp_to, text, { list: msg.list || 'Ninguno', dateLabel: fmtDateTime(now) });
+  await query('INSERT INTO alert_log (business_date, channel, ok, detail) VALUES ($1, $2, $3, $4)', [
+    bdate, force ? 'whatsapp_test' : 'whatsapp', result.ok, result.detail,
+  ]);
+  return { sent: result.ok, ...result, text };
+}
+
+/**
+ * Revisa cada minuto si ya pasó la hora configurada (por defecto 23:00 de Argentina).
+ * Si el servidor estuvo caído justo a esa hora, lo manda apenas vuelve (una sola vez por día).
+ */
+export function startAlertScheduler() {
+  return cron.schedule(
+    '* * * * *',
+    async () => {
+      try {
+        const settings = await getSettings();
+        if (localHHMM() < settings.whatsapp_time) return;
+        const r = await runDailyAlert();
+        console.log('[alertas]', JSON.stringify({ sent: r.sent, reason: r.reason, detail: r.detail }));
+      } catch (err) {
+        console.error('[alertas] error', err);
+      }
+    },
+    { timezone: TZ },
+  );
+}

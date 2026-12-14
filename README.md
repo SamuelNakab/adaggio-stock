@@ -1,0 +1,64 @@
+# Adaggio — Control de stock
+
+Sistema de control de stock por sabor para la heladería Adaggio: una app en la tablet del mostrador registra cada pedido (tamaño y sabores) y un panel web para el admin valida cargas, registra mermas y ajustes, configura y exporta reportes.
+
+Este repo contiene el **backend** (API + tareas programadas). El panel (`panel/`) y la app de la tablet (`tablet/`) se suman en las próximas etapas.
+
+## Stack
+
+- Node 22 + Express 5 (JavaScript, ESM)
+- PostgreSQL (única base de datos). Migraciones SQL en `migrations/`, se aplican solas al arrancar.
+- Desplegado en Railway: un servicio que sirve la API y el panel, más un Postgres.
+- WhatsApp por Twilio (aviso diario de stock bajo).
+
+## Cómo se calcula el stock
+
+Todo se guarda en gramos, como movimientos en `stock_movements`. El stock de un sabor es la suma:
+
+| Movimiento | Signo | Cuándo |
+|---|---|---|
+| `load` | + | Carga aprobada por el admin (cuenta desde la hora en que se cargó) |
+| `sale` | − | Gramos del tamaño repartidos en partes iguales entre los sabores |
+| `extra` | − | Servido extra del tamaño (1 kg +60, ½ +30, ¼ +20), repartido igual. Va a peso perdido |
+| `tasting` | − | Degustación (30 g). Va a peso perdido |
+| `waste` | − | Merma cargada desde el panel. Va a peso perdido |
+| `adjust` | ± | Recuento desde el panel: deja el stock en el valor real. La diferencia va a peso perdido |
+
+- **Colores:** amarillo debajo del 50 % y rojo debajo del 10 % del stock que quedó después de la última carga aprobada (editables por sabor). Stock ≤ 0 siempre es rojo.
+- **Día operativo:** las ventas hasta las 05:00 (hora de Argentina) cuentan para el día anterior.
+- **Anular:** la tablet solo puede anular su último pedido (dentro de las 24 h). El panel puede anular cualquiera.
+
+## Variables de entorno
+
+| Variable | Para qué |
+|---|---|
+| `DATABASE_URL` | Postgres (Railway la inyecta) |
+| `ADMIN_USER`, `ADMIN_PASSWORD` | Acceso al panel. La contraseña se puede cambiar después desde el panel |
+| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_FROM` | Envío de WhatsApp. Sin ellas el aviso no se manda |
+| `TWILIO_CONTENT_SID` | Opcional: plantilla aprobada (`{{1}}` fecha y hora, `{{2}}` lista de sabores) |
+| `NODE_ENV=production` | Cookies seguras |
+| `CORS_ORIGINS` | Opcional: orígenes extra para la API de la tablet |
+
+## API
+
+Tablet (`Authorization: Bearer <token>`, se obtiene vinculando con un código de 6 dígitos que genera el panel):
+
+- `POST /api/tablet/pair` `{code, name}`
+- `GET /api/tablet/catalog` — tamaños y sabores con color
+- `POST /api/tablet/orders` `{id (uuid), size, flavors[], occurred_at?}` — idempotente
+- `POST /api/tablet/orders/batch` `{orders[]}` — cola sin conexión
+- `GET /api/tablet/orders/last`, `POST /api/tablet/orders/:id/void`
+- `POST /api/tablet/stock-loads` `{id, flavor_id, kg}`, `GET /api/tablet/stock-loads/pending`
+- `POST /api/tablet/verify-admin` `{password}` — para salir del modo kiosco
+
+Panel (cookie de sesión): `/api/admin/login`, `logout`, `me`, `password`, `stock`, `stock-loads` (+ `approve` / `reject`), `waste`, `adjustments`, `movements`, `orders` (+ `void`), `flavors`, `sizes`, `settings`, `whatsapp/test`, `devices` (+ `pairing-code`), `reports` y `reports.xlsx?mode=7d|30d|since_load|range&from=dd/mm/aaaa&to=dd/mm/aaaa`.
+
+`GET /health` — estado y versión.
+
+## Desarrollo
+
+```bash
+npm install
+DATABASE_URL=postgres://... npm start
+DATABASE_URL=postgres://.../adaggio_test npm test   # borra y recrea la base de test
+```
