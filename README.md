@@ -24,7 +24,7 @@ Todo se guarda en gramos, como movimientos en `stock_movements`. El stock de un 
 | `waste` | − | Merma cargada desde el panel. Va a peso perdido |
 | `adjust` | ± | Recuento desde el panel: deja el stock en el valor real. La diferencia va a peso perdido |
 
-- **Colores:** amarillo debajo del 50 % y rojo debajo del 10 % del stock que quedó después de la última carga aprobada (editables por sabor). Stock ≤ 0 siempre es rojo.
+- **Colores:** amarillo debajo del 50 % y rojo debajo del 10 % del stock que quedó después de la última carga aprobada (editables por sabor). Stock negativo siempre es rojo; un sabor que nunca tuvo carga no se marca.
 - **Día operativo:** las ventas hasta las 05:00 (hora de Argentina) cuentan para el día anterior.
 - **Anular:** la tablet solo puede anular su último pedido (dentro de las 24 h). El panel puede anular cualquiera.
 

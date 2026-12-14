@@ -26,7 +26,8 @@ export async function businessDayStart(db, isoDate, cutoffHour) {
 
 /** Color de un sabor según su stock y la referencia (stock después de la última carga). */
 export function flavorStatus(stockGrams, referenceGrams, yellowPct, redPct) {
-  if (stockGrams <= 0) return 'red';
+  if (stockGrams < 0) return 'red';
+  // Sin ninguna carga todavía no hay contra qué comparar: no se marca.
   if (!referenceGrams || referenceGrams <= 0) return 'ok';
   const pct = (stockGrams / referenceGrams) * 100;
   if (pct < redPct) return 'red';
