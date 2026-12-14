@@ -272,6 +272,8 @@ describe('aviso por WhatsApp', () => {
     const msg = await buildLowStockMessage(new Date('2026-12-14T02:00:00Z'));
     assert.match(msg.text, /^Adaggio · Stock bajo — 13\/12\/2026 23:00/);
     assert.match(msg.text, /Rojo:\n.*Maracuyá: 0,050 kg/s);
+    assert.ok(!msg.list.includes('\n'));
+    assert.match(msg.list, /Maracuyá 0,050 kg \(rojo\)/);
   });
 
   test('sin Twilio configurado no manda, y no se repite en el día', async () => {

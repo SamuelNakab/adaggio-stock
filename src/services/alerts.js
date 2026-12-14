@@ -20,7 +20,11 @@ export async function buildLowStockMessage(now = new Date()) {
     lines.push('Amarillo:');
     for (const f of yellow) lines.push(`• ${f.name}: ${kg(f.stock_grams)} kg`);
   }
-  const list = [...red.map((f) => `${f.name} (rojo): ${kg(f.stock_grams)} kg`), ...yellow.map((f) => `${f.name} (amarillo): ${kg(f.stock_grams)} kg`)].join('\n');
+  // Las variables de una plantilla de WhatsApp no pueden tener saltos de línea: va todo en una línea.
+  const list = [
+    ...red.map((f) => `${f.name} ${kg(f.stock_grams)} kg (rojo)`),
+    ...yellow.map((f) => `${f.name} ${kg(f.stock_grams)} kg (amarillo)`),
+  ].join('; ');
   return { count: flavors.length, text: lines.join('\n'), list, red, yellow };
 }
 

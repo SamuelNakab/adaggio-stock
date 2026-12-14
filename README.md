@@ -35,7 +35,7 @@ Todo se guarda en gramos, como movimientos en `stock_movements`. El stock de un 
 | `DATABASE_URL` | Postgres (Railway la inyecta) |
 | `ADMIN_USER`, `ADMIN_PASSWORD` | Acceso al panel. La contraseña se puede cambiar después desde el panel |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_FROM` | Envío de WhatsApp. Sin ellas el aviso no se manda |
-| `TWILIO_CONTENT_SID` | Opcional: plantilla aprobada (`{{1}}` fecha y hora, `{{2}}` lista de sabores) |
+| `TWILIO_CONTENT_SID` | Plantilla aprobada (`{{1}}` fecha y hora, `{{2}}` lista de sabores en una línea). Sin ella se manda texto libre, que WhatsApp solo acepta dentro de las 24 h de un mensaje del destinatario |
 | `NODE_ENV=production` | Cookies seguras |
 | `CORS_ORIGINS` | Opcional: orígenes extra para la API de la tablet |
 
