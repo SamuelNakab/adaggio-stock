@@ -3,6 +3,7 @@ import { query, tx } from '../db.js';
 import { getSettings } from '../settings.js';
 import { TZ } from '../time.js';
 import { badRequest, conflict, notFound } from '../errors.js';
+import { displayAt, isInDisplay } from './display.js';
 
 const round3 = (n) => Math.round(n * 1000) / 1000;
 
@@ -83,7 +84,7 @@ export async function createOrder({ id, deviceId = null, sizeCode, flavorIds, oc
     if (!size) throw badRequest('TAMANO_INVALIDO', 'Tamaño inválido');
     if (flavorIds.length > size.max_flavors) throw badRequest('DEMASIADOS_SABORES', `${size.label} lleva hasta ${size.max_flavors} sabores`);
 
-    const { rows: flavors } = await db.query('SELECT id, active FROM flavors WHERE id = ANY($1::int[])', [flavorIds]);
+    const { rows: flavors } = await db.query('SELECT id, name, active FROM flavors WHERE id = ANY($1::int[])', [flavorIds]);
     if (flavors.length !== flavorIds.length) throw badRequest('SABOR_INVALIDO', 'Algún sabor no existe');
 
     const settings = await getSettings(db);
@@ -96,10 +97,17 @@ export async function createOrder({ id, deviceId = null, sizeCode, flavorIds, oc
       [id, deviceId, sizeCode, flavorIds.length, when, bdate],
     );
     if (ins.rowCount === 0) return { id, duplicate: true };
+    // Vitrina a la hora real del pedido (sirve también para pedidos que llegan tarde desde la cola sin conexión).
+    const snapshot = await displayAt(db, when);
+    const displayList = snapshot.map((s) => s.label ?? null);
+    const nameOf = new Map(flavors.map((f) => [f.id, f.name]));
     const n = flavorIds.length;
     for (let i = 0; i < n; i++) {
       const fid = flavorIds[i];
-      await db.query('INSERT INTO order_flavors (order_id, flavor_id, position) VALUES ($1, $2, $3)', [id, fid, i + 1]);
+      await db.query(
+        'INSERT INTO order_flavors (order_id, flavor_id, position, in_display, display_flavors) VALUES ($1, $2, $3, $4, $5)',
+        [id, fid, i + 1, isInDisplay(snapshot, fid, nameOf.get(fid)), displayList],
+      );
       if (size.is_tasting) {
         await db.query(
           `INSERT INTO stock_movements (flavor_id, kind, grams, order_id, occurred_at) VALUES ($1, 'tasting', $2, $3, $4)`,

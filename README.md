@@ -27,6 +27,7 @@ Todo se guarda en gramos, como movimientos en `stock_movements`. El stock de un 
 - **Colores:** amarillo debajo del 50 % y rojo debajo del 10 % del stock que quedó después de la última carga aprobada (editables por sabor). Stock negativo siempre es rojo; un sabor que nunca tuvo carga no se marca.
 - **Día operativo:** las ventas hasta las 05:00 (hora de Argentina) cuentan para el día anterior.
 - **Anular:** la tablet solo puede anular su último pedido (dentro de las 24 h). El panel puede anular cualquiera.
+- **Vitrina:** 12 basquetas (6 × 2) con texto libre, que se vinculan a un sabor si el nombre coincide (sin importar mayúsculas ni tildes). Cada cambio queda en `display_log`. Cada fila de venta (`order_flavors`) guarda `in_display` (si el sabor estaba en la vitrina) y `display_flavors` (las 12 basquetas en ese momento), tomando la vitrina a la hora real del pedido.
 
 ## Variables de entorno
 
@@ -51,7 +52,7 @@ Tablet (`Authorization: Bearer <token>`, se obtiene vinculando con un código de
 - `POST /api/tablet/stock-loads` `{id, flavor_id, kg}`, `GET /api/tablet/stock-loads/pending`
 - `POST /api/tablet/verify-admin` `{password}` — para salir del modo kiosco
 
-Panel (cookie de sesión): `/api/admin/login`, `logout`, `me`, `password`, `stock`, `stock-loads` (+ `approve` / `reject`), `waste`, `adjustments`, `movements`, `orders` (+ `void`), `flavors`, `sizes`, `settings`, `whatsapp/test`, `devices` (+ `pairing-code`), `reports` y `reports.xlsx?mode=7d|30d|since_load|range&from=dd/mm/aaaa&to=dd/mm/aaaa`.
+Panel (cookie de sesión): `/api/admin/login`, `logout`, `me`, `password`, `stock`, `stock-loads` (+ `approve` / `reject`), `waste`, `adjustments`, `movements`, `orders` (+ `void`), `display` (vitrina: `GET`, `PUT /display/:slot`, `PUT /display`), `flavors`, `sizes`, `settings`, `whatsapp/test`, `devices` (+ `pairing-code`), `reports` y `reports.xlsx?mode=7d|30d|since_load|range&from=dd/mm/aaaa&to=dd/mm/aaaa`.
 
 `GET /health` — estado y versión.
 

@@ -104,6 +104,28 @@ export async function buildReport(params) {
      GROUP BY ofl.flavor_id, o.size_code, o.flavor_count`,
     params2,
   );
+  // Vitrina: pedidos (sin degustaciones) y gramos vendidos, en vitrina o fuera.
+  const { rows: displayRows } = await query(
+    `WITH b AS (${boundsSql})
+     SELECT ofl.flavor_id,
+            COUNT(*) FILTER (WHERE ofl.in_display) AS in_orders,
+            COUNT(*) FILTER (WHERE NOT ofl.in_display) AS out_orders,
+            COALESCE(SUM(sm.sold) FILTER (WHERE ofl.in_display), 0) AS in_grams,
+            COALESCE(SUM(sm.sold) FILTER (WHERE NOT ofl.in_display), 0) AS out_grams
+     FROM orders o
+     JOIN sizes sz ON sz.code = o.size_code AND NOT sz.is_tasting
+     JOIN order_flavors ofl ON ofl.order_id = o.id
+     JOIN b ON b.flavor_id = ofl.flavor_id
+     LEFT JOIN LATERAL (
+       SELECT -SUM(m.grams) AS sold FROM stock_movements m
+       WHERE m.order_id = o.id AND m.flavor_id = ofl.flavor_id AND m.kind = 'sale'
+     ) sm ON true
+     WHERE o.voided_at IS NULL AND ${inPeriod('o.occurred_at')}
+     GROUP BY ofl.flavor_id`,
+    params2,
+  );
+  const disp = new Map(displayRows.map((r) => [r.flavor_id, r]));
+
   const counts = new Map();
   for (const r of countRows) counts.set(`${r.flavor_id}|${r.size_code}|${r.flavor_count}`, r.n);
   const get = (fid, size, n) => counts.get(`${fid}|${size}|${n}`) || 0;
@@ -130,17 +152,45 @@ export async function buildReport(params) {
       lost_grams: round3(f.lost),
       orders,
       stock_end_grams: round3(f.stock_end),
+      display_in_orders: disp.get(f.id)?.in_orders || 0,
+      display_out_orders: disp.get(f.id)?.out_orders || 0,
+      display_in_sold_grams: round3(disp.get(f.id)?.in_grams || 0),
+      display_out_sold_grams: round3(disp.get(f.id)?.out_grams || 0),
     });
   }
 
-  const totals = { flavor: 'Total', stock_start_grams: 0, tastings: 0, sold_grams: 0, lost_grams: 0, orders: 0, stock_end_grams: 0 };
+  const totals = {
+    flavor: 'Total', stock_start_grams: 0, tastings: 0, sold_grams: 0, lost_grams: 0, orders: 0, stock_end_grams: 0,
+    display_in_orders: 0, display_out_orders: 0, display_in_sold_grams: 0, display_out_sold_grams: 0,
+  };
   for (const [key] of REPEAT_COLUMNS) totals[key] = 0;
   for (const r of rows) {
     for (const k of Object.keys(totals)) if (k !== 'flavor') totals[k] += r[k];
   }
-  for (const k of ['stock_start_grams', 'sold_grams', 'lost_grams', 'stock_end_grams']) totals[k] = round3(totals[k]);
+  for (const k of ['stock_start_grams', 'sold_grams', 'lost_grams', 'stock_end_grams', 'display_in_sold_grams', 'display_out_sold_grams']) totals[k] = round3(totals[k]);
+
+  let detail;
+  if (params.withDetail) {
+    const { rows: det } = await query(
+      `WITH b AS (${boundsSql})
+       SELECT o.id AS order_id, o.occurred_at, sz.label AS size, o.flavor_count, f.name AS flavor,
+              ofl.in_display, ofl.display_flavors,
+              (SELECT -SUM(m.grams) FROM stock_movements m
+               WHERE m.order_id = o.id AND m.flavor_id = ofl.flavor_id AND m.kind IN ('sale','tasting')) AS grams
+       FROM orders o
+       JOIN sizes sz ON sz.code = o.size_code
+       JOIN order_flavors ofl ON ofl.order_id = o.id
+       JOIN flavors f ON f.id = ofl.flavor_id
+       JOIN b ON b.flavor_id = ofl.flavor_id
+       WHERE o.voided_at IS NULL AND ${inPeriod('o.occurred_at')}
+       ORDER BY o.occurred_at, o.id, ofl.position`,
+      params2,
+    );
+    detail = det.map((d) => ({ ...d, grams: round3(d.grams || 0), occurred_label: fmtDateTime(d.occurred_at) }));
+  }
 
   return {
+    detail,
     period: {
       mode: period.mode,
       label: period.label,

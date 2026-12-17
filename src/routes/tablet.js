@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { query } from '../db.js';
 import { pairDevice, requireDevice, checkAdminCredentials } from '../auth.js';
 import { createOrder, lastOrder, voidLastOrder, createLoad, listLoads, stockOverview } from '../services/stock.js';
+import { getDisplay, isInDisplay } from '../services/display.js';
 import { badRequest } from '../errors.js';
 
 const r = Router();
@@ -29,6 +30,7 @@ r.use(requireDevice);
 r.get('/catalog', async (req, res) => {
   const { rows: sizes } = await query('SELECT code, label, grams, extra_grams, max_flavors, is_tasting FROM sizes ORDER BY sort');
   const flavors = await stockOverview({ query }, { onlyActive: true });
+  const display = await getDisplay();
   const categories = [];
   const byCat = new Map();
   for (const f of flavors) {
@@ -37,7 +39,7 @@ r.get('/catalog', async (req, res) => {
       byCat.set(f.category_id, c);
       categories.push(c);
     }
-    byCat.get(f.category_id).flavors.push({ id: f.id, name: f.name, status: f.status });
+    byCat.get(f.category_id).flavors.push({ id: f.id, name: f.name, status: f.status, in_display: isInDisplay(display, f.id, f.name) });
   }
   res.json({ device: req.device, sizes, categories, server_time: new Date().toISOString() });
 });

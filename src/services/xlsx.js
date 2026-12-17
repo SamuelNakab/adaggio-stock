@@ -71,6 +71,9 @@ export async function reportToXlsx(report) {
   for (const r of report.rows) writeRow(toRow(r));
   writeRow({ ...toRow({ ...report.totals, since_label: '' }), flavor: 'Total' }, { total: true });
 
+  addDisplaySheet(wb, report);
+  if (report.detail) addDetailSheet(wb, report);
+
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 
@@ -78,4 +81,69 @@ export function reportFilename(report) {
   const stamp = fmtDateTime(new Date()).replace(/[/: ]/g, (ch) => (ch === ' ' ? '_' : ch === ':' ? '' : '-'));
   const mode = { '7d': 'ultimos-7-dias', '30d': 'ultimos-30-dias', since_load: 'desde-ultima-carga', range: 'rango' }[report.period.mode];
   return `adaggio-reporte-${mode}-${stamp}.xlsx`;
+}
+
+function styleHeader(row, leftCols = 1) {
+  row.eachCell((cell, i) => {
+    cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: BORDO } };
+    cell.alignment = { wrapText: true, vertical: 'middle', horizontal: i <= leftCols ? 'left' : 'center' };
+  });
+  row.height = 36;
+}
+
+/** Hoja "Vitrina": por sabor, cuánto se vendió estando en la vitrina y fuera de ella. */
+function addDisplaySheet(wb, report) {
+  const ws = wb.addWorksheet('Vitrina', { views: [{ state: 'frozen', ySplit: 3 }] });
+  ws.getCell('A1').value = `Ventas en vitrina y fuera de vitrina — ${report.period.label}`;
+  ws.getCell('A1').font = { bold: true, size: 13, color: { argb: BORDO } };
+  const cols = [
+    ['Sabor', 28], ['Pedidos en vitrina', 14], ['Pedidos fuera de vitrina', 14], ['% de pedidos en vitrina', 14],
+    ['Kg vendidos en vitrina', 14], ['Kg vendidos fuera de vitrina', 14],
+  ];
+  const header = ws.getRow(3);
+  cols.forEach(([h, w], i) => {
+    header.getCell(i + 1).value = h;
+    ws.getColumn(i + 1).width = w;
+  });
+  styleHeader(header);
+  let r = 4;
+  const write = (d, total) => {
+    const row = ws.getRow(r++);
+    const n = d.display_in_orders + d.display_out_orders;
+    row.values = [
+      d.flavor, d.display_in_orders, d.display_out_orders, n ? d.display_in_orders / n : null,
+      d.display_in_sold_grams / 1000, d.display_out_sold_grams / 1000,
+    ];
+    row.getCell(4).numFmt = '0%';
+    row.getCell(5).numFmt = '0.000';
+    row.getCell(6).numFmt = '0.000';
+    if (total) row.eachCell((c) => { c.font = { bold: true }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: CREMA } }; });
+  };
+  for (const d of report.rows) write(d);
+  write({ ...report.totals, flavor: 'Total' }, true);
+}
+
+/** Hoja "Detalle de ventas": una fila por sabor vendido, con la vitrina de ese momento. */
+function addDetailSheet(wb, report) {
+  const ws = wb.addWorksheet('Detalle de ventas', { views: [{ state: 'frozen', ySplit: 1 }] });
+  const headers = ['Fecha y hora', 'Pedido', 'Tamaño', 'Sabores del pedido', 'Sabor', 'Kg', 'En vitrina',
+    ...Array.from({ length: 12 }, (_, i) => `Vitrina ${i + 1}`)];
+  const widths = [17, 10, 13, 10, 26, 9, 10, ...Array(12).fill(18)];
+  const header = ws.getRow(1);
+  headers.forEach((h, i) => {
+    header.getCell(i + 1).value = h;
+    ws.getColumn(i + 1).width = widths[i];
+  });
+  styleHeader(header, 5);
+  let r = 2;
+  for (const d of report.detail) {
+    const vit = d.display_flavors || [];
+    const row = ws.getRow(r++);
+    row.values = [
+      d.occurred_label, String(d.order_id).slice(0, 8), d.size, d.flavor_count, d.flavor, d.grams / 1000,
+      d.in_display ? 'Sí' : 'No', ...Array.from({ length: 12 }, (_, i) => vit[i] ?? ''),
+    ];
+    row.getCell(6).numFmt = '0.000';
+  }
 }

@@ -9,6 +9,7 @@ import {
   stockOverview, listLoads, createLoad, approveLoad, rejectLoad, addWaste, adjustStock, recentMovements, voidOrderAdmin,
 } from '../services/stock.js';
 import { buildReport, MODES } from '../services/report.js';
+import { getDisplay, setDisplaySlots } from '../services/display.js';
 import { reportToXlsx, reportFilename } from '../services/xlsx.js';
 import { runDailyAlert } from '../services/alerts.js';
 import { getSettings, setSettings } from '../settings.js';
@@ -140,6 +141,27 @@ r.post('/orders/:id/void', async (req, res) => {
   res.json(await voidOrderAdmin(id));
 });
 
+// ---------- Vitrina ----------
+
+r.get('/display', async (_req, res) => {
+  res.json({ slots: await getDisplay() });
+});
+
+/** Cambia una basqueta: PUT /display/3 { label: "Pistacho" } (vacío = basqueta vacía). */
+r.put('/display/:slot', async (req, res) => {
+  const slot = parse(z.coerce.number().int().min(1).max(12), req.params.slot);
+  const b = parse(z.object({ label: z.string().max(60).nullable() }), req.body);
+  res.json({ slots: await setDisplaySlots([{ slot, label: b.label }]) });
+});
+
+/** Cambia varias de una vez: PUT /display { slots: [{ slot, label }] } */
+r.put('/display', async (req, res) => {
+  const b = parse(z.object({
+    slots: z.array(z.object({ slot: z.number().int().min(1).max(12), label: z.string().max(60).nullable() })).max(12),
+  }), req.body);
+  res.json({ slots: await setDisplaySlots(b.slots) });
+});
+
 // ---------- Sabores ----------
 
 r.get('/flavors', async (_req, res) => {
@@ -266,7 +288,7 @@ r.get('/reports', async (req, res) => {
 });
 
 r.get('/reports.xlsx', async (req, res) => {
-  const report = await buildReport(reportParams(req.query));
+  const report = await buildReport({ ...reportParams(req.query), withDetail: true });
   const buf = await reportToXlsx(report);
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   res.setHeader('Content-Disposition', `attachment; filename="${reportFilename(report)}"`);
