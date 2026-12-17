@@ -68,3 +68,16 @@ export function isInDisplay(snapshot, flavorId, flavorName) {
   const n = normalizeName(flavorName);
   return snapshot.some((s) => (s.flavor_id != null && s.flavor_id === flavorId) || (s.label && normalizeName(s.label) === n));
 }
+
+/** Últimos cambios de la vitrina, con lo que había antes en esa basqueta. */
+export async function displayLog(limit = 30) {
+  const { rows } = await query(
+    `SELECT id, slot, label, changed_at,
+            LAG(label) OVER (PARTITION BY slot ORDER BY changed_at, id) AS previous
+     FROM display_log
+     ORDER BY changed_at DESC, id DESC
+     LIMIT $1`,
+    [limit],
+  );
+  return rows;
+}

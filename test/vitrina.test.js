@@ -136,6 +136,14 @@ describe('vitrina', () => {
     assert.equal(vit.getRow(3).getCell(2).value, 'Pedidos en vitrina');
   });
 
+  test('historial de cambios con el valor anterior', async () => {
+    const { body } = await admin.get('/api/admin/display/log').expect(200);
+    const last = body.changes[0];
+    assert.equal(last.slot, 5);
+    assert.equal(last.label, 'Chocolate');
+    assert.equal(last.previous, 'Frutilla');
+  });
+
   test('normalizar nombres', () => {
     assert.equal(normalizeName('  Limón  c/Albahaca '), 'limon c/albahaca');
   });

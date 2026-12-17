@@ -2,7 +2,7 @@
 
 Sistema de control de stock por sabor para la heladería Adaggio: una app en la tablet del mostrador registra cada pedido (tamaño y sabores) y un panel web para el admin valida cargas, registra mermas y ajustes, configura y exporta reportes.
 
-Este repo contiene el **backend** (API + tareas programadas). El panel (`panel/`) y la app de la tablet (`tablet/`) se suman en las próximas etapas.
+Este repo contiene el **backend** (API + tareas programadas) y el **panel** (`panel/`, React + Vite), que se compila en el deploy y lo sirve la misma API. La app de la tablet (`tablet/`) se suma en la próxima etapa.
 
 ## Stack
 
@@ -60,6 +60,8 @@ Panel (cookie de sesión): `/api/admin/login`, `logout`, `me`, `password`, `stoc
 
 ```bash
 npm install
-DATABASE_URL=postgres://... npm start
+npm run build                                       # compila el panel en panel/dist
+DATABASE_URL=postgres://... npm start               # API + panel en :3000
+npm run dev:panel                                   # panel con recarga en :5173 (usa la API de :3000)
 DATABASE_URL=postgres://.../adaggio_test npm test   # borra y recrea la base de test
 ```

@@ -9,9 +9,9 @@ import {
   stockOverview, listLoads, createLoad, approveLoad, rejectLoad, addWaste, adjustStock, recentMovements, voidOrderAdmin,
 } from '../services/stock.js';
 import { buildReport, MODES } from '../services/report.js';
-import { getDisplay, setDisplaySlots } from '../services/display.js';
+import { getDisplay, setDisplaySlots, displayLog } from '../services/display.js';
 import { reportToXlsx, reportFilename } from '../services/xlsx.js';
-import { runDailyAlert } from '../services/alerts.js';
+import { runDailyAlert, buildLowStockMessage } from '../services/alerts.js';
 import { getSettings, setSettings } from '../settings.js';
 import { badRequest, notFound, unauthorized } from '../errors.js';
 import { parseDate } from '../time.js';
@@ -147,6 +147,11 @@ r.get('/display', async (_req, res) => {
   res.json({ slots: await getDisplay() });
 });
 
+r.get('/display/log', async (req, res) => {
+  const limit = Math.min(Number(req.query.limit) || 30, 200);
+  res.json({ changes: await displayLog(limit) });
+});
+
 /** Cambia una basqueta: PUT /display/3 { label: "Pistacho" } (vacío = basqueta vacía). */
 r.put('/display/:slot', async (req, res) => {
   const slot = parse(z.coerce.number().int().min(1).max(12), req.params.slot);
@@ -252,6 +257,11 @@ r.patch('/settings', async (req, res) => {
   }), req.body);
   await setSettings({ query }, b);
   res.json({ settings: publicSettings(await getSettings()) });
+});
+
+r.get('/whatsapp/preview', async (_req, res) => {
+  const msg = await buildLowStockMessage();
+  res.json({ count: msg.count, text: msg.text });
 });
 
 r.post('/whatsapp/test', async (_req, res) => {

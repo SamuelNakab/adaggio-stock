@@ -1,0 +1,50 @@
+import { useEffect, useState } from 'react';
+import { Navigate, Route, Routes, useNavigate } from 'react-router-dom';
+import { api, setOnUnauthorized } from './api.js';
+import Layout from './components/Layout.jsx';
+import Login from './pages/Login.jsx';
+import Stock from './pages/Stock.jsx';
+import Vitrina from './pages/Vitrina.jsx';
+import Validar from './pages/Validar.jsx';
+import Reportes from './pages/Reportes.jsx';
+import Mermas from './pages/Mermas.jsx';
+import Sabores from './pages/Sabores.jsx';
+import Config from './pages/Config.jsx';
+
+export default function App() {
+  const [user, setUser] = useState(undefined); // undefined = cargando, null = sin sesión
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    setOnUnauthorized(() => {
+      setUser(null);
+      navigate('/login', { replace: true });
+    });
+    api('/me').then((d) => setUser(d.user)).catch(() => setUser(null));
+  }, [navigate]);
+
+  if (user === undefined) return <div className="login-wrap loading">Cargando…</div>;
+
+  if (!user) {
+    return (
+      <Routes>
+        <Route path="*" element={<Login onLogin={(u) => { setUser(u); navigate('/stock', { replace: true }); }} />} />
+      </Routes>
+    );
+  }
+
+  return (
+    <Routes>
+      <Route element={<Layout onLogout={() => setUser(null)} />}>
+        <Route path="/stock" element={<Stock />} />
+        <Route path="/vitrina" element={<Vitrina />} />
+        <Route path="/validar" element={<Validar />} />
+        <Route path="/reportes" element={<Reportes />} />
+        <Route path="/mermas" element={<Mermas />} />
+        <Route path="/sabores" element={<Sabores />} />
+        <Route path="/configuracion" element={<Config />} />
+      </Route>
+      <Route path="*" element={<Navigate to="/stock" replace />} />
+    </Routes>
+  );
+}

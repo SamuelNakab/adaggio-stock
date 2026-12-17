@@ -6,7 +6,9 @@
   "scripts": {
     "start": "node src/server.js",
     "migrate": "node src/migrate.js",
-    "test": "node --test --test-concurrency=1 test/*.test.js"
+    "test": "node --test --test-concurrency=1 test/*.test.js",
+    "build": "npm --prefix panel ci --include=dev && npm --prefix panel run build",
+    "dev:panel": "npm --prefix panel run dev"
   },
   "repository": {
     "type": "git",

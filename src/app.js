@@ -40,8 +40,17 @@ export function createApp() {
 
   // Panel admin (se compila en panel/dist).
   if (fs.existsSync(path.join(panelDir, 'index.html'))) {
-    app.use(express.static(panelDir, { index: 'index.html', maxAge: '1h' }));
-    app.get(/^\/(?!api\/).*/, (_req, res) => res.sendFile(path.join(panelDir, 'index.html')));
+    // Los archivos con hash se cachean mucho; index.html nunca, así cada deploy se ve al toque.
+    app.use(express.static(panelDir, {
+      index: false,
+      setHeaders: (res, file) => {
+        res.setHeader('Cache-Control', file.includes(`${path.sep}assets${path.sep}`) ? 'public, max-age=31536000, immutable' : 'no-cache');
+      },
+    }));
+    app.get(/^\/(?!api\/).*/, (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache');
+      res.sendFile(path.join(panelDir, 'index.html'));
+    });
   } else {
     app.get('/', (_req, res) => res.type('text').send('Adaggio — API de control de stock. El panel todavía no está publicado.'));
   }
