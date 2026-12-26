@@ -12,6 +12,18 @@ import { HttpError } from './errors.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const panelDir = path.join(root, 'panel', 'dist');
+const downloadsDir = path.join(root, 'downloads');
+const APK_FILE = 'adaggio-tablet.apk';
+
+/** Versión del APK publicado (downloads/version.json), para que la tablet sepa si hay una nueva. */
+function publishedApk() {
+  try {
+    const info = JSON.parse(fs.readFileSync(path.join(downloadsDir, 'version.json'), 'utf8'));
+    return fs.existsSync(path.join(downloadsDir, APK_FILE)) ? info : null;
+  } catch {
+    return null;
+  }
+}
 
 // Orígenes de la app de la tablet (Capacitor) + los que se agreguen por variable.
 const TABLET_ORIGINS = ['https://localhost', 'capacitor://localhost', 'http://localhost'];
@@ -32,6 +44,19 @@ export function createApp() {
     } catch {
       res.status(503).json({ ok: false });
     }
+  });
+
+  // Descarga de la app de la tablet: link corto para escribir en el navegador de la tablet.
+  app.get('/app', (_req, res) => {
+    if (!publishedApk()) return res.status(404).type('text').send('Todavía no hay una versión de la app publicada.');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.download(path.join(downloadsDir, APK_FILE), APK_FILE);
+  });
+  app.get('/api/tablet/app-version', cors({ origin: [...TABLET_ORIGINS, ...extraOrigins] }), (_req, res) => {
+    const info = publishedApk();
+    if (!info) return res.status(404).json({ error: 'SIN_VERSION', message: 'No hay versión publicada' });
+    res.setHeader('Cache-Control', 'no-cache');
+    res.json({ ...info, url: '/app' });
   });
 
   app.use('/api/tablet', cors({ origin: [...TABLET_ORIGINS, ...extraOrigins], maxAge: 86400 }), tabletRoutes);

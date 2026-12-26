@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Adaggio Mostrador</string>
+    <string name="title_activity_main">Adaggio Mostrador</string>
+    <string name="package_name">com.adaggio.stock</string>
+    <string name="custom_url_scheme">com.adaggio.stock</string>
+</resources>

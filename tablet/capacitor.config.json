@@ -1,0 +1,12 @@
+{
+  "appId": "com.adaggio.stock",
+  "appName": "Adaggio Mostrador",
+  "webDir": "dist",
+  "android": {
+    "backgroundColor": "#F3EBDD",
+    "webContentsDebuggingEnabled": false
+  },
+  "plugins": {
+    "SplashScreen": { "launchShowDuration": 0 }
+  }
+}

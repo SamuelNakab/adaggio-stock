@@ -65,3 +65,12 @@ DATABASE_URL=postgres://... npm start               # API + panel en :3000
 npm run dev:panel                                   # panel con recarga en :5173 (usa la API de :3000)
 DATABASE_URL=postgres://.../adaggio_test npm test   # borra y recrea la base de test
 ```
+
+## App de la tablet (`tablet/`)
+
+- React + Vite empaquetado con Capacitor 9 como APK de Android (`com.adaggio.stock`). Los archivos van dentro del APK: no se carga desde la web.
+- Se vincula con el código de 6 dígitos del panel (Configuración → Tablets). Guarda el token y una cola de pedidos y cargas para cuando no hay internet.
+- Menú del administrador: mantener apretado el logo 3 segundos y poner la contraseña del panel.
+- Modo kiosco: sin Device Owner usa "fijar app" de Android; con Device Owner (`adb shell dpm set-device-owner com.adaggio.stock/.AdminReceiver`) queda como única app, arranca sola y sin pantalla de bloqueo.
+- Compilar y publicar: `scripts/build-apk.sh` (Node 24, JDK 21, Android SDK y el keystore de firma, que no está en el repo). El APK queda en `downloads/` y el servidor lo sirve en `/app`; la versión en `/api/tablet/app-version`.
+- Para cada versión nueva subir `versionCode` y `versionName` en `tablet/android/app/build.gradle`.
