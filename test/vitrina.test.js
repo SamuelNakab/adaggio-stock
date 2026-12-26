@@ -121,19 +121,23 @@ describe('vitrina', () => {
     }).expect(200);
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(res.body);
-    assert.deepEqual(wb.worksheets.map((w) => w.name), ['Reporte', 'Vitrina', 'Detalle de ventas']);
+    assert.deepEqual(wb.worksheets.map((w) => w.name), ['Reporte', 'Vitrina', 'Vitrina por día', 'Detalle de ventas']);
     const det = wb.getWorksheet('Detalle de ventas');
-    assert.equal(det.getRow(1).getCell(7).value, 'En vitrina');
-    assert.equal(det.getRow(1).getCell(19).value, 'Vitrina 12');
+    assert.equal(det.getRow(1).getCell(2).value, 'Día operativo');
+    assert.equal(det.getRow(1).getCell(8).value, 'En vitrina');
+    assert.equal(det.getRow(1).getCell(20).value, 'Vitrina 12');
     assert.equal(det.rowCount, 1 + 6); // 3 pedidos de 2 sabores
     // ordenado por hora real: primero el pedido que llegó tarde
-    assert.equal(det.getRow(2).getCell(5).value, 'Frutilla');
-    assert.equal(det.getRow(2).getCell(7).value, 'Sí');
-    const pis = [...Array(6).keys()].map((i) => det.getRow(i + 2)).find((r) => r.getCell(5).value === 'Pistacho');
-    assert.equal(pis.getCell(7).value, 'Sí');
-    assert.equal(pis.getCell(8).value, 'Pistacho');
+    assert.equal(det.getRow(2).getCell(6).value, 'Frutilla');
+    assert.equal(det.getRow(2).getCell(8).value, 'Sí');
+    assert.match(det.getRow(2).getCell(2).value, /^\d{2}\/\d{2}\/\d{4}$/);
+    const pis = [...Array(6).keys()].map((i) => det.getRow(i + 2)).find((r) => r.getCell(6).value === 'Pistacho');
+    assert.equal(pis.getCell(8).value, 'Sí');
+    assert.equal(pis.getCell(9).value, 'Pistacho');
     const vit = wb.getWorksheet('Vitrina');
     assert.equal(vit.getRow(3).getCell(2).value, 'Pedidos en vitrina');
+    assert.equal(vit.getRow(3).getCell(7).value, 'Días en vitrina');
+    assert.equal(vit.getRow(3).getCell(8).value, 'Horas en vitrina');
   });
 
   test('historial de cambios con el valor anterior', async () => {

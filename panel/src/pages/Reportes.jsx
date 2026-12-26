@@ -42,7 +42,8 @@ export default function Reportes() {
 
   const t = data?.totals;
   const dispTotal = t ? t.display_in_orders + t.display_out_orders : 0;
-  const withOrders = data ? data.rows.filter((r) => r.display_in_orders + r.display_out_orders > 0) : [];
+  const withOrders = data ? data.rows.filter((r) => r.display_in_orders + r.display_out_orders > 0 || r.display_days > 0) : [];
+  const hours = (h) => `${Number(h).toLocaleString('es-AR', { maximumFractionDigits: 1 })} h`;
 
   return (
     <>
@@ -84,7 +85,7 @@ export default function Reportes() {
 
           <div>
             <h2>Vista previa del Excel</h2>
-            <p className="small" style={{ margin: '6px 0 0' }}>"1 kg · 2" = veces que el sabor salió en un kilo de 2 sabores. En el Excel cada columna lleva el nombre completo, y vienen dos hojas más: Vitrina y Detalle de ventas.</p>
+            <p className="small" style={{ margin: '6px 0 0' }}>"1 kg · 2" = veces que el sabor salió en un kilo de 2 sabores. En el Excel cada columna lleva el nombre completo, y vienen tres hojas más: Vitrina, Vitrina por día y Detalle de ventas.</p>
           </div>
           <div className="table-wrap">
             <table className="t compact" style={{ minWidth: 2000 }}>
@@ -137,12 +138,14 @@ export default function Reportes() {
             <table className="t" style={{ minWidth: 760 }}>
               <thead>
                 <tr>
-                  <th scope="col" style={{ width: '28%' }}>Sabor</th>
-                  <th scope="col" className="r" style={{ width: '14%' }}>Pedidos en vitrina</th>
-                  <th scope="col" className="r" style={{ width: '15%' }}>Pedidos fuera de vitrina</th>
-                  <th scope="col" className="r" style={{ width: '13%' }}>% en vitrina</th>
-                  <th scope="col" className="r" style={{ width: '15%' }}>Kg en vitrina</th>
-                  <th scope="col" className="r" style={{ width: '15%' }}>Kg fuera de vitrina</th>
+                  <th scope="col" style={{ width: '22%' }}>Sabor</th>
+                  <th scope="col" className="r" style={{ width: '10%' }}>Días en vitrina</th>
+                  <th scope="col" className="r" style={{ width: '11%' }}>Horas en vitrina</th>
+                  <th scope="col" className="r" style={{ width: '11%' }}>Pedidos en vitrina</th>
+                  <th scope="col" className="r" style={{ width: '12%' }}>Pedidos fuera de vitrina</th>
+                  <th scope="col" className="r" style={{ width: '10%' }}>% en vitrina</th>
+                  <th scope="col" className="r" style={{ width: '12%' }}>Kg en vitrina</th>
+                  <th scope="col" className="r" style={{ width: '12%' }}>Kg fuera de vitrina</th>
                 </tr>
               </thead>
               <tbody>
@@ -151,18 +154,52 @@ export default function Reportes() {
                   return (
                     <tr key={r.flavor_id}>
                       <th scope="row">{r.flavor}</th>
+                      <td className="r">{r.display_days}</td>
+                      <td className="r">{hours(r.display_hours)}</td>
                       <td className="r">{r.display_in_orders}</td>
                       <td className="r">{r.display_out_orders}</td>
-                      <td className="r">{Math.round((r.display_in_orders / n) * 100)} %</td>
+                      <td className="r">{n ? `${Math.round((r.display_in_orders / n) * 100)} %` : '—'}</td>
                       <td className="r">{kg(r.display_in_sold_grams, { unit: false })}</td>
                       <td className="r">{kg(r.display_out_sold_grams, { unit: false })}</td>
                     </tr>
                   );
                 })}
-                {!withOrders.length && <tr><td colSpan={6} className="small">No hay pedidos en este período.</td></tr>}
+                {!withOrders.length && <tr><td colSpan={8} className="small">No hay pedidos ni sabores en vitrina en este período.</td></tr>}
               </tbody>
             </table>
           </div>
+
+          <details className="by-day" style={{ marginTop: 16 }}>
+            <summary><strong>Vitrina por día</strong> <span className="small">({data.display_days.length} filas · también en el Excel)</span></summary>
+            <p className="small" style={{ margin: '8px 0' }}>Cada día va de corte a corte: las ventas de madrugada cuentan para el día anterior. Horas en vitrina: de las 24 del día.</p>
+            <div className="table-wrap" style={{ maxHeight: 420, overflowY: 'auto' }}>
+              <table className="t" style={{ minWidth: 640 }}>
+                <thead>
+                  <tr>
+                    <th scope="col" style={{ width: '16%' }}>Día</th>
+                    <th scope="col" style={{ width: '28%' }}>Sabor</th>
+                    <th scope="col" style={{ width: '12%' }}>En vitrina</th>
+                    <th scope="col" className="r" style={{ width: '14%' }}>Horas en vitrina</th>
+                    <th scope="col" className="r" style={{ width: '14%' }}>Pedidos</th>
+                    <th scope="col" className="r" style={{ width: '16%' }}>Kg vendidos</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.display_days.map((d) => (
+                    <tr key={`${d.day}-${d.flavor_id}`}>
+                      <td>{d.day_label}</td>
+                      <th scope="row">{d.flavor}</th>
+                      <td>{d.in_display ? 'Sí' : 'No'}</td>
+                      <td className="r">{hours(d.hours)}</td>
+                      <td className="r">{d.orders}</td>
+                      <td className="r">{kg(d.sold_grams, { unit: false })}</td>
+                    </tr>
+                  ))}
+                  {!data.display_days.length && <tr><td colSpan={6} className="small">Sin datos de vitrina en este período.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+          </details>
         </>
       )}
     </>
