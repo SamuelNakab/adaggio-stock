@@ -28,7 +28,7 @@ r.use(requireDevice);
 
 /** Todo lo que la tablet necesita para mostrar: tamaños y sabores con su color. */
 r.get('/catalog', async (req, res) => {
-  const { rows: sizes } = await query('SELECT code, label, grams, extra_grams, max_flavors, is_tasting FROM sizes ORDER BY sort');
+  const { rows: sizes } = await query('SELECT code, label, grams, extra_grams, max_flavors, is_tasting FROM sizes WHERE active ORDER BY sort');
   const flavors = await stockOverview({ query }, { onlyActive: true });
   const display = await getDisplay();
   const categories = [];

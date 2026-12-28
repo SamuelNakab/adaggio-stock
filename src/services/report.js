@@ -141,6 +141,8 @@ export async function buildReport(params) {
   const counts = new Map();
   for (const r of countRows) counts.set(`${r.flavor_id}|${r.size_code}|${r.flavor_count}`, r.n);
   const get = (fid, size, n) => counts.get(`${fid}|${size}|${n}`) || 0;
+  const { rows: tastingSizes } = await query('SELECT code FROM sizes WHERE is_tasting');
+  const tastingsOf = (fid) => tastingSizes.reduce((acc, t) => acc + get(fid, t.code, 1), 0);
 
   const rows = [];
   for (const f of flavorRows) {
@@ -159,7 +161,7 @@ export async function buildReport(params) {
       since_label: hasStart ? fmtDateTime(f.s) : 'Sin cargas',
       stock_start_grams: round3(f.stock_start),
       ...repeats,
-      tastings: get(f.id, 'degustacion', 1),
+      tastings: tastingsOf(f.id),
       sold_grams: round3(f.sold),
       lost_grams: round3(f.lost),
       orders,

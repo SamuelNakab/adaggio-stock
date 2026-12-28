@@ -178,16 +178,16 @@ r.post('/flavors', async (req, res) => {
   const b = parse(z.object({
     name: z.string().trim().min(1).max(60),
     category_id: z.number().int().positive(),
-    yellow_pct: z.number().min(0).max(100).default(50),
-    red_pct: z.number().min(0).max(100).default(10),
+    yellow_kg: z.number().min(0).max(1000).default(3),
+    red_kg: z.number().min(0).max(1000).default(1.5),
   }), req.body);
-  if (b.red_pct > b.yellow_pct) throw badRequest('UMBRALES_INVALIDOS', 'El rojo tiene que ser menor o igual que el amarillo');
+  if (b.red_kg > b.yellow_kg) throw badRequest('UMBRALES_INVALIDOS', 'El rojo tiene que ser menor o igual que el amarillo');
   const dup = await query('SELECT 1 FROM flavors WHERE lower(name) = lower($1)', [b.name]);
   if (dup.rowCount) throw badRequest('SABOR_EXISTENTE', 'Ya existe un sabor con ese nombre');
   const { rows } = await query(
-    `INSERT INTO flavors (name, category_id, yellow_pct, red_pct, sort)
+    `INSERT INTO flavors (name, category_id, yellow_grams, red_grams, sort)
      VALUES ($1, $2, $3, $4, (SELECT COALESCE(MAX(sort),0)+1 FROM flavors WHERE category_id = $2)) RETURNING *`,
-    [b.name, b.category_id, b.yellow_pct, b.red_pct],
+    [b.name, b.category_id, kgToGrams(b.yellow_kg), kgToGrams(b.red_kg)],
   );
   res.status(201).json({ flavor: rows[0] });
 });
@@ -198,16 +198,18 @@ r.patch('/flavors/:id', async (req, res) => {
     name: z.string().trim().min(1).max(60).optional(),
     category_id: z.number().int().positive().optional(),
     active: z.boolean().optional(),
-    yellow_pct: z.number().min(0).max(100).optional(),
-    red_pct: z.number().min(0).max(100).optional(),
+    yellow_kg: z.number().min(0).max(1000).optional(),
+    red_kg: z.number().min(0).max(1000).optional(),
   }), req.body);
   const { rows: [cur] } = await query('SELECT * FROM flavors WHERE id = $1', [id]);
   if (!cur) throw notFound('SABOR_NO_ENCONTRADO');
   const next = { ...cur, ...b };
-  if (next.red_pct > next.yellow_pct) throw badRequest('UMBRALES_INVALIDOS', 'El rojo tiene que ser menor o igual que el amarillo');
+  if (b.yellow_kg !== undefined) next.yellow_grams = kgToGrams(b.yellow_kg);
+  if (b.red_kg !== undefined) next.red_grams = kgToGrams(b.red_kg);
+  if (next.red_grams > next.yellow_grams) throw badRequest('UMBRALES_INVALIDOS', 'El rojo tiene que ser menor o igual que el amarillo');
   const { rows } = await query(
-    `UPDATE flavors SET name = $2, category_id = $3, active = $4, yellow_pct = $5, red_pct = $6 WHERE id = $1 RETURNING *`,
-    [id, next.name, next.category_id, next.active, next.yellow_pct, next.red_pct],
+    `UPDATE flavors SET name = $2, category_id = $3, active = $4, yellow_grams = $5, red_grams = $6 WHERE id = $1 RETURNING *`,
+    [id, next.name, next.category_id, next.active, next.yellow_grams, next.red_grams],
   );
   res.json({ flavor: rows[0] });
 });
@@ -215,7 +217,7 @@ r.patch('/flavors/:id', async (req, res) => {
 // ---------- Configuración ----------
 
 r.get('/sizes', async (_req, res) => {
-  const { rows } = await query('SELECT * FROM sizes ORDER BY sort');
+  const { rows } = await query('SELECT * FROM sizes WHERE active ORDER BY sort');
   res.json({ sizes: rows });
 });
 
@@ -306,3 +308,7 @@ r.get('/reports.xlsx', async (req, res) => {
 });
 
 export default r;
+
+function kgToGrams(kg) {
+  return Math.round(kg * 1e6) / 1e3;
+}

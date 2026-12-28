@@ -56,11 +56,16 @@ describe('autenticación', () => {
 });
 
 describe('catálogo', () => {
-  test('46 sabores en 5 categorías y 7 tamaños', async () => {
+  test('46 sabores en 5 categorías y 8 tamaños (dos degustaciones)', async () => {
     const { body } = await tab.get('/api/tablet/catalog').expect(200);
     assert.equal(body.categories.length, 5);
     assert.equal(body.categories.reduce((n, c) => n + c.flavors.length, 0), 46);
-    assert.equal(body.sizes.length, 7);
+    assert.equal(body.sizes.length, 8);
+    assert.ok(!body.sizes.some((s) => s.code === 'degustacion'));
+    const vas = body.sizes.find((s) => s.code === 'degustacion_vasito');
+    const cuch = body.sizes.find((s) => s.code === 'degustacion_cucharita');
+    assert.deepEqual([vas.label, vas.grams, vas.max_flavors, vas.is_tasting], ['Degustación vasito', 20, 1, true]);
+    assert.deepEqual([cuch.label, cuch.grams, cuch.max_flavors, cuch.is_tasting], ['Degustación cucharita', 10, 1, true]);
     const half = body.sizes.find((s) => s.code === 'kg_half');
     assert.equal(half.grams, 500);
     assert.equal(half.extra_grams, 30);
@@ -83,10 +88,13 @@ describe('pedidos y stock', () => {
     assert.equal(Math.round((before - (await stockOf('Chocolate'))) * 1000) / 1000, 353.333);
   });
 
-  test('la degustación descuenta 30 g como pérdida', async () => {
+  test('degustación vasito descuenta 20 g y cucharita 10 g, de un solo sabor', async () => {
     const before = await stockOf('Frutilla');
-    await order('degustacion', [FRU]).expect(201);
+    await order('degustacion_vasito', [FRU]).expect(201);
+    assert.equal(await stockOf('Frutilla'), before - 20);
+    await order('degustacion_cucharita', [FRU]).expect(201);
     assert.equal(await stockOf('Frutilla'), before - 30);
+    await order('degustacion_cucharita', [FRU, PIS]).expect(400);
   });
 
   test('el mismo pedido reenviado no se duplica', async () => {
@@ -153,24 +161,44 @@ describe('cargas, colores, mermas y ajustes', () => {
     assert.equal(await stockOf('Limón'), 0);
   });
 
-  test('amarillo debajo del 50 % y rojo debajo del 10 % de la última carga', async () => {
+  test('amarillo con 3 kg o menos y rojo con 1,5 kg o menos', async () => {
     const color = async (name) => {
       const { body } = await tab.get('/api/tablet/catalog');
       return body.categories.flatMap((c) => c.flavors).find((f) => f.name === name).status;
     };
-    const MAR = await flavorId('Maracuyá'); // 5000 g de referencia
+    const MAR = await flavorId('Maracuyá'); // 5000 g cargados
     assert.equal(await color('Maracuyá'), 'ok');
-    await order('kg1', [MAR]).expect(201);  // -1060
-    await order('kg1', [MAR]).expect(201);  // -1060 => 2880 (57,6 %)
+    await order('kg1', [MAR]).expect(201);  // -1060 => 3940
     assert.equal(await color('Maracuyá'), 'ok');
-    await order('kg_quarter', [MAR]).expect(201); // -270 => 2610 (52,2 %)
-    await order('kg_quarter', [MAR]).expect(201); // -270 => 2340 (46,8 %)
+    await order('kg1', [MAR]).expect(201);  // -1060 => 2880
+    assert.equal(await color('Maracuyá'), 'yellow');
+    await order('kg_quarter', [MAR]).expect(201); // -270 => 2610
+    await order('kg_quarter', [MAR]).expect(201); // -270 => 2340
     assert.equal(await color('Maracuyá'), 'yellow');
     await order('kg1', [MAR]).expect(201);  // -1060 => 1280
-    await order('kg1', [MAR]).expect(201);  // -1060 => 220 (4,4 %)
+    assert.equal(await color('Maracuyá'), 'red');
+    await order('kg1', [MAR]).expect(201);  // -1060 => 220
     assert.equal(await color('Maracuyá'), 'red');
     // un sabor sin cargas y con stock negativo se ve en rojo
     assert.equal(await color('Pistacho'), 'red');
+  });
+
+  test('los sabores que se piden menos: amarillo con 1,5 kg y rojo con 1 kg', async () => {
+    const { body } = await admin.get('/api/admin/flavors').expect(200);
+    const th = (n) => { const f = body.flavors.find((x) => x.name === n); return [f.yellow_grams, f.red_grams]; };
+    for (const n of ['Chocolate blanco', 'Chocolate Italiano', 'Avellanas', 'Almendra', 'Snicker', 'Pomelo rosado',
+      'Limón c/albahaca', 'Menta granizada', 'Tiramisú', 'Cereza a la panna', 'Flan c/dulce de leche', 'Granizado',
+      'Pera', 'Ananá', 'Dulce de leche Nutella']) {
+      assert.deepEqual(th(n), [1500, 1000], n);
+    }
+    assert.equal(body.flavors.filter((f) => f.yellow_grams === 1500).length, 15);
+    assert.deepEqual(th('Dulce de leche'), [3000, 1500]);
+    // Pera con 1,2 kg: amarillo (no rojo)
+    const PERA = await flavorId('Pera');
+    const { body: l } = await admin.post('/api/admin/stock-loads').send({ flavor_id: PERA, kg: 1.2 }).expect(201);
+    await admin.post(`/api/admin/stock-loads/${l.load.id}/approve`).send({}).expect(200);
+    const cat = await tab.get('/api/tablet/catalog');
+    assert.equal(cat.body.categories.flatMap((c) => c.flavors).find((f) => f.name === 'Pera').status, 'yellow');
   });
 
   test('merma y ajuste por recuento', async () => {
@@ -187,14 +215,16 @@ describe('cargas, colores, mermas y ajustes', () => {
 
   test('umbrales por sabor editables (rojo <= amarillo)', async () => {
     const MAR = await flavorId('Maracuyá');
-    await admin.patch(`/api/admin/flavors/${MAR}`).send({ yellow_pct: 30, red_pct: 40 }).expect(400);
-    const { body } = await admin.patch(`/api/admin/flavors/${MAR}`).send({ yellow_pct: 40, red_pct: 5 }).expect(200);
-    assert.equal(body.flavor.yellow_pct, 40);
+    await admin.patch(`/api/admin/flavors/${MAR}`).send({ yellow_kg: 1, red_kg: 2 }).expect(400);
+    const { body } = await admin.patch(`/api/admin/flavors/${MAR}`).send({ yellow_kg: 2.5, red_kg: 1 }).expect(200);
+    assert.equal(body.flavor.yellow_grams, 2500);
+    assert.equal(body.flavor.red_grams, 1000);
   });
 
   test('agregar y dar de baja un sabor', async () => {
     const { body } = await admin.post('/api/admin/flavors').send({ name: 'Durazno', category_id: 4 }).expect(201);
-    assert.equal(body.flavor.yellow_pct, 50);
+    assert.equal(body.flavor.yellow_grams, 3000);
+    assert.equal(body.flavor.red_grams, 1500);
     await admin.post('/api/admin/flavors').send({ name: 'durazno', category_id: 4 }).expect(400);
     await admin.patch(`/api/admin/flavors/${body.flavor.id}`).send({ active: false }).expect(200);
     const cat = await tab.get('/api/tablet/catalog');
@@ -221,7 +251,7 @@ describe('reportes', () => {
     assert.equal(pis.orders, 3);
     assert.equal(pis.sold_grams, 833.333);
     const fru = body.rows.find((r) => r.flavor === 'Frutilla');
-    assert.equal(fru.tastings, 1);
+    assert.equal(fru.tastings, 2); // vasito + cucharita
     assert.equal(fru.cuc_2, 1);
     assert.equal(fru.lost_grams, 30); // sin extra en vasos/cucurucho
     assert.equal(body.rows.length, 46); // Durazno dado de baja sin movimientos no aparece

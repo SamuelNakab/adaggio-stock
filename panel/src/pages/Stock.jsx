@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
-import { fmtDateTime, kg, pct } from '../format.js';
+import { fmtDateTime, kg } from '../format.js';
 import { Loading, Notice, StatusChip } from '../components/ui.jsx';
 
 const ORDER = { red: 0, yellow: 1, ok: 2 };
@@ -31,7 +31,6 @@ export default function Stock() {
   const active = data.flavors.filter((f) => f.active);
   const count = (s) => active.filter((f) => f.status === s).length;
   const s = data.summary;
-  const threshold = (f, p) => (f.reference_grams ? `${pct(p)} · ${kg((f.reference_grams * p) / 100)}` : pct(p));
 
   return (
     <>
@@ -74,8 +73,8 @@ export default function Stock() {
               <th scope="col" style={{ width: '22%' }}>Sabor</th>
               <th scope="col" style={{ width: '12%' }}>Categoría</th>
               <th scope="col" className="r" style={{ width: '12%' }}>Stock actual</th>
-              <th scope="col" className="r" style={{ width: '15%' }}>Amarillo debajo de</th>
-              <th scope="col" className="r" style={{ width: '15%' }}>Rojo debajo de</th>
+              <th scope="col" className="r" style={{ width: '15%' }}>Amarillo con o menos</th>
+              <th scope="col" className="r" style={{ width: '15%' }}>Rojo con o menos</th>
               <th scope="col" style={{ width: '9%' }}>Estado</th>
               <th scope="col" style={{ width: '15%' }}>Última carga validada</th>
             </tr>
@@ -86,8 +85,8 @@ export default function Stock() {
                 <th scope="row">{f.name}</th>
                 <td>{f.category}</td>
                 <td className="r" style={{ fontWeight: 700, color: f.stock_grams < 0 ? 'var(--red-text)' : undefined }}>{kg(f.stock_grams)}</td>
-                <td className="r">{threshold(f, f.yellow_pct)}</td>
-                <td className="r">{threshold(f, f.red_pct)}</td>
+                <td className="r">{kg(f.yellow_grams)}</td>
+                <td className="r">{kg(f.red_grams)}</td>
                 <td><StatusChip status={f.status} /></td>
                 <td>{f.last_load_at ? fmtDateTime(f.last_load_at) : 'Sin cargas'}</td>
               </tr>
@@ -96,7 +95,7 @@ export default function Stock() {
           </tbody>
         </table>
       </div>
-      <p className="small" style={{ marginTop: -8 }}>Los porcentajes son sobre el stock que quedó después de la última carga validada. El stock negativo indica que se vendió más de lo cargado.</p>
+      <p className="small" style={{ marginTop: -8 }}>Un balde lleno tiene 6 kg. Los sabores sin ninguna carga validada no se marcan; el stock negativo siempre se ve en rojo e indica que se vendió más de lo cargado.</p>
     </>
   );
 }

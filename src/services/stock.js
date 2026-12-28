@@ -26,20 +26,23 @@ export async function businessDayStart(db, isoDate, cutoffHour) {
 }
 
 /** Color de un sabor según su stock y la referencia (stock después de la última carga). */
-export function flavorStatus(stockGrams, referenceGrams, yellowPct, redPct) {
+/**
+ * Color de un sabor según los kg que le quedan: rojo si queda el umbral rojo o menos,
+ * amarillo si queda el umbral amarillo o menos. Stock negativo, siempre rojo.
+ * Un sabor que nunca tuvo una carga aprobada no se marca (salvo que esté en negativo).
+ */
+export function flavorStatus(stockGrams, hasLoad, yellowGrams, redGrams) {
   if (stockGrams < 0) return 'red';
-  // Sin ninguna carga todavía no hay contra qué comparar: no se marca.
-  if (!referenceGrams || referenceGrams <= 0) return 'ok';
-  const pct = (stockGrams / referenceGrams) * 100;
-  if (pct < redPct) return 'red';
-  if (pct < yellowPct) return 'yellow';
+  if (!hasLoad) return 'ok';
+  if (stockGrams <= redGrams) return 'red';
+  if (stockGrams <= yellowGrams) return 'yellow';
   return 'ok';
 }
 
 /** Stock actual de todos los sabores (o de los indicados), con estado. */
 export async function stockOverview(db = { query }, { onlyActive = false } = {}) {
   const { rows } = await db.query(
-    `SELECT f.id, f.name, f.active, f.sort, f.yellow_pct, f.red_pct, f.reference_grams,
+    `SELECT f.id, f.name, f.active, f.sort, f.yellow_grams, f.red_grams, f.reference_grams,
             c.id AS category_id, c.name AS category, c.sort AS category_sort,
             COALESCE(SUM(m.grams), 0) AS stock_grams,
             (SELECT MAX(l.created_at) FROM stock_loads l WHERE l.flavor_id = f.id AND l.status = 'approved') AS last_load_at
@@ -53,7 +56,7 @@ export async function stockOverview(db = { query }, { onlyActive = false } = {})
   return rows.map((r) => ({
     ...r,
     stock_grams: round3(r.stock_grams),
-    status: flavorStatus(r.stock_grams, r.reference_grams, r.yellow_pct, r.red_pct),
+    status: flavorStatus(r.stock_grams, r.reference_grams != null, r.yellow_grams, r.red_grams),
   }));
 }
 

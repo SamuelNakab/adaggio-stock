@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
-import { parseNum, pct } from '../format.js';
+import { parseKg } from '../format.js';
+
+// Umbrales en kg: "3" -> "3", 1500 g -> "1,5"
+const kgText = (g) => (g / 1000).toLocaleString('es-AR', { maximumFractionDigits: 3 });
 import { Loading, Notice } from '../components/ui.jsx';
 
 function Row({ f, categories, onSaved, onError }) {
   const [edit, setEdit] = useState(null);
   const save = async () => {
     try {
-      const body = { name: edit.name.trim(), category_id: Number(edit.category_id), yellow_pct: parseNum(edit.yellow_pct), red_pct: parseNum(edit.red_pct) };
+      const body = { name: edit.name.trim(), category_id: Number(edit.category_id), yellow_kg: parseKg(edit.yellow_kg), red_kg: parseKg(edit.red_kg) };
       await api(`/flavors/${f.id}`, { method: 'PATCH', body });
       setEdit(null);
       onSaved(`${body.name} guardado.`);
@@ -30,8 +33,8 @@ function Row({ f, categories, onSaved, onError }) {
             {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </td>
-        <td className="r"><input aria-label="Amarillo debajo de (%)" className="input num" style={{ width: 80 }} value={edit.yellow_pct} onChange={(e) => setEdit({ ...edit, yellow_pct: e.target.value })} /></td>
-        <td className="r"><input aria-label="Rojo debajo de (%)" className="input num" style={{ width: 80 }} value={edit.red_pct} onChange={(e) => setEdit({ ...edit, red_pct: e.target.value })} /></td>
+        <td className="r"><input aria-label="Amarillo con (kg) o menos" className="input num" style={{ width: 80 }} value={edit.yellow_kg} onChange={(e) => setEdit({ ...edit, yellow_kg: e.target.value })} /></td>
+        <td className="r"><input aria-label="Rojo con (kg) o menos" className="input num" style={{ width: 80 }} value={edit.red_kg} onChange={(e) => setEdit({ ...edit, red_kg: e.target.value })} /></td>
         <td />
         <td className="r">
           <span style={{ display: 'inline-flex', gap: 8 }}>
@@ -46,12 +49,12 @@ function Row({ f, categories, onSaved, onError }) {
     <tr className={f.active ? '' : 'inactive'}>
       <th scope="row">{f.name}</th>
       <td>{f.category}</td>
-      <td className="r">{pct(f.yellow_pct)}</td>
-      <td className="r">{pct(f.red_pct)}</td>
+      <td className="r">{kgText(f.yellow_grams)} kg</td>
+      <td className="r">{kgText(f.red_grams)} kg</td>
       <td>{f.active ? <span style={{ color: 'var(--green-text)', fontWeight: 600 }}>Activo</span> : <span className="chip muted">Dado de baja</span>}</td>
       <td className="r">
         <span style={{ display: 'inline-flex', gap: 12 }}>
-          <button type="button" className="link-btn" onClick={() => setEdit({ name: f.name, category_id: f.category_id, yellow_pct: String(f.yellow_pct), red_pct: String(f.red_pct) })}>Editar</button>
+          <button type="button" className="link-btn" onClick={() => setEdit({ name: f.name, category_id: f.category_id, yellow_kg: kgText(f.yellow_grams), red_kg: kgText(f.red_grams) })}>Editar</button>
           <button type="button" className={`link-btn ${f.active ? 'danger' : ''}`} onClick={toggle}>{f.active ? 'Dar de baja' : 'Reactivar'}</button>
         </span>
       </td>
@@ -62,7 +65,7 @@ function Row({ f, categories, onSaved, onError }) {
 export default function Sabores() {
   const [data, setData] = useState(null);
   const [msg, setMsg] = useState({ kind: '', text: '' });
-  const [form, setForm] = useState({ name: '', category_id: '', yellow_pct: '50', red_pct: '10' });
+  const [form, setForm] = useState({ name: '', category_id: '', yellow_kg: '3', red_kg: '1,5' });
 
   const load = () => api('/flavors').then(setData).catch((e) => setMsg({ kind: 'error', text: e.message }));
   useEffect(() => { load(); }, []);
@@ -70,11 +73,11 @@ export default function Sabores() {
   const add = async (e) => {
     e.preventDefault();
     try {
-      const body = { name: form.name.trim(), category_id: Number(form.category_id), yellow_pct: parseNum(form.yellow_pct), red_pct: parseNum(form.red_pct) };
+      const body = { name: form.name.trim(), category_id: Number(form.category_id), yellow_kg: parseKg(form.yellow_kg), red_kg: parseKg(form.red_kg) };
       if (!body.name || !body.category_id) throw new Error('Poné el nombre y la categoría.');
       await api('/flavors', { method: 'POST', body });
       setMsg({ kind: 'ok', text: `${body.name} agregado.` });
-      setForm({ name: '', category_id: form.category_id, yellow_pct: '50', red_pct: '10' });
+      setForm({ name: '', category_id: form.category_id, yellow_kg: '3', red_kg: '1,5' });
       load();
     } catch (err) { setMsg({ kind: 'error', text: err.message }); }
   };
@@ -100,8 +103,8 @@ export default function Sabores() {
             {data.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </div>
-        <div className="field" style={{ flex: '1 1 150px' }}><label htmlFor="s3">Amarillo debajo de (%)</label><input id="s3" className="input num" value={form.yellow_pct} onChange={(e) => setForm({ ...form, yellow_pct: e.target.value })} /></div>
-        <div className="field" style={{ flex: '1 1 150px' }}><label htmlFor="s4">Rojo debajo de (%)</label><input id="s4" className="input num" value={form.red_pct} onChange={(e) => setForm({ ...form, red_pct: e.target.value })} /></div>
+        <div className="field" style={{ flex: '1 1 150px' }}><label htmlFor="s3">Amarillo con (kg) o menos</label><input id="s3" className="input num" value={form.yellow_kg} onChange={(e) => setForm({ ...form, yellow_kg: e.target.value })} /></div>
+        <div className="field" style={{ flex: '1 1 150px' }}><label htmlFor="s4">Rojo con (kg) o menos</label><input id="s4" className="input num" value={form.red_kg} onChange={(e) => setForm({ ...form, red_kg: e.target.value })} /></div>
         <button className="btn" style={{ height: 42 }}>Agregar</button>
       </form>
 
@@ -111,8 +114,8 @@ export default function Sabores() {
             <tr>
               <th scope="col" style={{ width: '28%' }}>Sabor</th>
               <th scope="col" style={{ width: '16%' }}>Categoría</th>
-              <th scope="col" className="r" style={{ width: '14%' }}>Amarillo debajo de</th>
-              <th scope="col" className="r" style={{ width: '13%' }}>Rojo debajo de</th>
+              <th scope="col" className="r" style={{ width: '14%' }}>Amarillo con o menos</th>
+              <th scope="col" className="r" style={{ width: '13%' }}>Rojo con o menos</th>
               <th scope="col" style={{ width: '11%' }}>En la tablet</th>
               <th scope="col" className="r" style={{ width: '18%' }}>Acciones</th>
             </tr>
@@ -126,7 +129,7 @@ export default function Sabores() {
           </tbody>
         </table>
       </div>
-      <p className="small" style={{ marginTop: -8 }}>Los porcentajes son sobre el stock que quedó después de la última carga validada de cada sabor.</p>
+      <p className="small" style={{ marginTop: -8 }}>Se marca en amarillo o en rojo cuando al sabor le quedan esos kg o menos. Un balde lleno tiene 6 kg.</p>
     </>
   );
 }

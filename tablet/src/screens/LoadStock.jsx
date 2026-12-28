@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { loadQueue } from '../store.js';
 import { hhmm, kg3 } from '../format.js';
 import { Erase } from '../icons.jsx';
+import { useFitGrid } from '../fitGrid.js';
 
 const MAX_KG = 1000;
 
@@ -23,6 +24,13 @@ export default function LoadStock({ catalog, online, onSend }) {
   const pending = [...queued, ...serverPending.filter((s) => !queued.some((q) => q.id === s.id))];
 
   const flavors = catalog.categories.flatMap((c) => c.flavors);
+  const [gridRef, layout] = useFitGrid({
+    sections: [{ count: flavors.length }],
+    names: flavors.map((f) => f.name),
+    headerH: 0,
+    sectionGap: 0,
+    gap: 6,
+  });
 
   const press = (key) => {
     setKg((cur) => {
@@ -43,19 +51,23 @@ export default function LoadStock({ catalog, online, onSend }) {
     <div className="pick">
       <section className="load-left">
         <h1>1. Elegí el sabor que llegó</h1>
-        <div className="grid6">
-          {flavors.map((f) => (
-            <button key={f.id} type="button" className={`fl sm${flavor?.id === f.id ? ' sel' : ''}`} onClick={() => setFlavor(f)}>
-              {f.name}
-            </button>
-          ))}
+        <div className="grid-area" ref={gridRef}>
+          {layout && (
+            <div className="fgrid" style={{ gridTemplateColumns: `repeat(${layout.cols}, minmax(0, 1fr))`, gridAutoRows: layout.rowH, gap: 6 }}>
+              {flavors.map((f) => (
+                <button key={f.id} type="button" className={`fl${flavor?.id === f.id ? ' sel' : ''}`} style={{ fontSize: layout.font }} onClick={() => setFlavor(f)}>
+                  {f.name}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {pending.length > 0 && (
           <div className="pending">
             <h2>Cargas pendientes ({pending.length})</h2>
             <div className="pending-list">
-              {pending.slice(0, 4).map((l) => (
+              {pending.slice(0, 3).map((l) => (
                 <div className="pending-item" key={l.id}>
                   <span>{l.flavor} · +{kg3(l.kg)} kg</span>
                   <span>{hhmm(l.created_at)}</span>
