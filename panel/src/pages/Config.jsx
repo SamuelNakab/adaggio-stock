@@ -216,23 +216,36 @@ function Backups({ setMsg }) {
 }
 
 function Account({ setMsg }) {
-  const [f, setF] = useState({ current: '', next: '', repeat: '' });
+  const [user, setUser] = useState('');
+  const [current, setCurrentUser] = useState('');
+  const [f, setF] = useState({ pass: '', next: '', repeat: '' });
+  useEffect(() => { api('/me').then((d) => { setUser(d.user || ''); setCurrentUser(d.user || ''); }).catch(() => {}); }, []);
   const submit = async (e) => {
     e.preventDefault();
-    if (f.next !== f.repeat) return setMsg({ kind: 'error', text: 'Las contraseñas nuevas no coinciden.' });
+    const body = { current: f.pass };
+    if (user.trim() && user.trim() !== current) body.next_user = user.trim();
+    if (f.next || f.repeat) {
+      if (f.next !== f.repeat) return setMsg({ kind: 'error', text: 'Las contraseñas nuevas no coinciden.' });
+      body.next_password = f.next;
+    }
+    if (!body.next_user && !body.next_password) return setMsg({ kind: 'error', text: 'Cambiá el usuario o escribí una contraseña nueva.' });
     try {
-      await api('/password', { method: 'POST', body: { current: f.current, next: f.next } });
-      setF({ current: '', next: '', repeat: '' });
-      setMsg({ kind: 'ok', text: 'Contraseña cambiada. Se cerraron las otras sesiones.' });
+      const d = await api('/account', { method: 'POST', body });
+      setCurrentUser(d.user);
+      setUser(d.user);
+      setF({ pass: '', next: '', repeat: '' });
+      setMsg({ kind: 'ok', text: `Guardado. Desde ahora se entra con el usuario "${d.user}"${body.next_password ? ' y la contraseña nueva' : ''}. Se cerraron las otras sesiones.` });
     } catch (err) { setMsg({ kind: 'error', text: err.message }); }
   };
   return (
     <form className="card" onSubmit={submit}>
-      <h2>Cambiar contraseña</h2>
-      <div className="field"><label htmlFor="p1">Contraseña actual</label><input id="p1" type="password" className="input" autoComplete="current-password" value={f.current} onChange={(e) => setF({ ...f, current: e.target.value })} required /></div>
-      <div className="field"><label htmlFor="p2">Nueva (mínimo 8 caracteres)</label><input id="p2" type="password" className="input" autoComplete="new-password" minLength={8} value={f.next} onChange={(e) => setF({ ...f, next: e.target.value })} required /></div>
-      <div className="field"><label htmlFor="p3">Repetir la nueva</label><input id="p3" type="password" className="input" autoComplete="new-password" value={f.repeat} onChange={(e) => setF({ ...f, repeat: e.target.value })} required /></div>
-      <button className="btn" style={{ alignSelf: 'flex-start' }}>Cambiar contraseña</button>
+      <h2>Usuario y contraseña</h2>
+      <div className="field"><label htmlFor="p0">Usuario</label><input id="p0" className="input" autoComplete="username" autoCapitalize="none" value={user} onChange={(e) => setUser(e.target.value)} /></div>
+      <div className="field"><label htmlFor="p2">Contraseña nueva (dejala vacía para no cambiarla)</label><input id="p2" type="password" className="input" autoComplete="new-password" minLength={8} value={f.next} onChange={(e) => setF({ ...f, next: e.target.value })} /></div>
+      <div className="field"><label htmlFor="p3">Repetir la contraseña nueva</label><input id="p3" type="password" className="input" autoComplete="new-password" value={f.repeat} onChange={(e) => setF({ ...f, repeat: e.target.value })} /></div>
+      <div className="field"><label htmlFor="p1">Contraseña actual (para confirmar)</label><input id="p1" type="password" className="input" autoComplete="current-password" value={f.pass} onChange={(e) => setF({ ...f, pass: e.target.value })} required /></div>
+      <button className="btn" style={{ alignSelf: 'flex-start' }}>Guardar</button>
+      <p className="small" style={{ margin: 0 }}>La contraseña también es la que pide la tablet para salir del modo kiosco.</p>
     </form>
   );
 }

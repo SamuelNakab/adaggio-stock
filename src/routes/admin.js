@@ -3,7 +3,7 @@ import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import { query } from '../db.js';
 import {
-  SESSION_COOKIE, checkAdminCredentials, createSession, destroySession, requireAdmin, changeAdminPassword, createPairingCode,
+  SESSION_COOKIE, checkAdminCredentials, createSession, destroySession, requireAdmin, changeAdminPassword, changeAdminAccount, adminAccount, createPairingCode,
 } from '../auth.js';
 import {
   stockOverview, toppingOverview, listLoads, createLoad, approveLoad, rejectLoad, addWaste, adjustStock, recentMovements, voidOrderAdmin,
@@ -44,7 +44,7 @@ r.post('/login', loginLimiter, async (req, res) => {
   if (!(await checkAdminCredentials(b.user, b.password))) throw unauthorized('CREDENCIALES_INVALIDAS', 'Usuario o contraseña incorrectos');
   const { token, maxAgeMs } = await createSession();
   res.cookie(SESSION_COOKIE, token, cookieOpts(maxAgeMs));
-  res.json({ ok: true, user: process.env.ADMIN_USER });
+  res.json({ ok: true, user: (await adminAccount()).user });
 });
 
 r.post('/logout', async (req, res) => {
@@ -55,7 +55,7 @@ r.post('/logout', async (req, res) => {
 
 r.use(requireAdmin);
 
-r.get('/me', (_req, res) => res.json({ user: process.env.ADMIN_USER }));
+r.get('/me', async (_req, res) => res.json({ user: (await adminAccount()).user }));
 
 r.post('/password', async (req, res) => {
   const b = parse(z.object({ current: z.string().max(200), next: z.string().min(8).max(200) }), req.body);
@@ -63,6 +63,20 @@ r.post('/password', async (req, res) => {
   const { token, maxAgeMs } = await createSession();
   res.cookie(SESSION_COOKIE, token, cookieOpts(maxAgeMs));
   res.json({ ok: true });
+});
+
+/** Cambiar usuario y/o contraseña desde el panel. */
+r.post('/account', async (req, res) => {
+  const b = parse(z.object({
+    current: z.string().max(200),
+    next_password: z.string().min(8, 'La contraseña nueva tiene que tener al menos 8 caracteres').max(200).optional(),
+    next_user: z.string().trim().min(3).max(60).optional(),
+  }), req.body);
+  if (b.next_password === undefined && b.next_user === undefined) throw badRequest('SIN_CAMBIOS', 'No hay nada para cambiar');
+  await changeAdminAccount({ current: b.current, nextPassword: b.next_password, nextUser: b.next_user });
+  const { token, maxAgeMs } = await createSession();
+  res.cookie(SESSION_COOKIE, token, cookieOpts(maxAgeMs));
+  res.json({ ok: true, user: (await adminAccount()).user });
 });
 
 // ---------- Stock ----------

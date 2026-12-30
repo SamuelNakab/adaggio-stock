@@ -16,23 +16,50 @@ function safeEqual(a, b) {
   return ba.length === bb.length && timingSafeEqual(ba, bb);
 }
 
-/** Usuario y contraseña del admin: la contraseña cambiada desde el panel tiene prioridad sobre ADMIN_PASSWORD. */
+/**
+ * Usuario y contraseña del admin.
+ * Se pueden cambiar desde el panel o desde Railway (ADMIN_USER / ADMIN_PASSWORD): vale el último cambio.
+ * Al cambiarlos desde el panel se guarda una huella de las variables de Railway de ese momento;
+ * si después alguien cambia las variables en Railway, la huella deja de coincidir y mandan las de Railway.
+ */
+const envFingerprint = () => sha256(`${process.env.ADMIN_USER || ''}\n${process.env.ADMIN_PASSWORD || ''}`);
+
+export async function adminAccount() {
+  const s = await getSettings();
+  // Sin huella = contraseña cambiada desde el panel con una versión anterior: sigue valiendo.
+  const panelValid = s.admin_env_fingerprint ? s.admin_env_fingerprint === envFingerprint() : Boolean(s.admin_password_hash);
+  return {
+    user: (panelValid && s.admin_user) || process.env.ADMIN_USER || null,
+    hash: panelValid ? s.admin_password_hash || null : null,
+    envPass: process.env.ADMIN_PASSWORD || null,
+  };
+}
+
 export async function checkAdminCredentials(user, password) {
-  const envUser = process.env.ADMIN_USER;
-  const envPass = process.env.ADMIN_PASSWORD;
-  if (!envUser || (!envPass && !(await getSettings()).admin_password_hash)) return false;
-  if (!safeEqual(user || '', envUser)) return false;
-  const { admin_password_hash: hash } = await getSettings();
-  if (hash) return bcrypt.compare(password || '', hash);
-  return safeEqual(password || '', envPass);
+  const a = await adminAccount();
+  if (!a.user || (!a.hash && !a.envPass)) return false;
+  if (!safeEqual(String(user || '').trim().toLowerCase(), a.user.trim().toLowerCase())) return false;
+  if (a.hash) return bcrypt.compare(password || '', a.hash);
+  return safeEqual(password || '', a.envPass);
+}
+
+/** Cambia el usuario y/o la contraseña desde el panel (pide la contraseña actual). */
+export async function changeAdminAccount({ current, nextPassword, nextUser }) {
+  const a = await adminAccount();
+  if (!(await checkAdminCredentials(a.user, current))) throw unauthorized('CONTRASENA_INCORRECTA', 'La contraseña actual no es correcta');
+  if (nextPassword !== undefined && nextPassword.length < 8) throw badRequest('CONTRASENA_CORTA', 'La contraseña nueva tiene que tener al menos 8 caracteres');
+  if (nextUser !== undefined && !/^[\w.@-]{3,60}$/.test(nextUser)) throw badRequest('USUARIO_INVALIDO', 'El usuario tiene que tener entre 3 y 60 letras, números, puntos, guiones o @, sin espacios');
+  const hash = nextPassword !== undefined ? await bcrypt.hash(nextPassword, 12) : a.hash || (a.envPass ? await bcrypt.hash(a.envPass, 12) : null);
+  await setSettings({ query }, {
+    admin_user: nextUser !== undefined ? nextUser : a.user,
+    admin_password_hash: hash,
+    admin_env_fingerprint: envFingerprint(),
+  });
+  await query('DELETE FROM admin_sessions'); // cierra las otras sesiones
 }
 
 export async function changeAdminPassword(current, next) {
-  if (!(await checkAdminCredentials(process.env.ADMIN_USER, current))) throw unauthorized('CONTRASENA_INCORRECTA', 'La contraseña actual no es correcta');
-  if (!next || next.length < 8) throw badRequest('CONTRASENA_CORTA', 'La contraseña nueva tiene que tener al menos 8 caracteres');
-  const hash = await bcrypt.hash(next, 12);
-  await setSettings({ query }, { admin_password_hash: hash });
-  await query('DELETE FROM admin_sessions'); // cierra las otras sesiones
+  return changeAdminAccount({ current, nextPassword: next });
 }
 
 export async function createSession() {

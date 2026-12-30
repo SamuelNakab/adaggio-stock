@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import { query } from '../db.js';
-import { pairDevice, requireDevice, checkAdminCredentials } from '../auth.js';
+import { pairDevice, requireDevice, checkAdminCredentials, adminAccount } from '../auth.js';
 import { createOrder, lastOrder, voidLastOrder, createLoad, listLoads, stockOverview } from '../services/stock.js';
 import { getDisplay, isInDisplay } from '../services/display.js';
 import { badRequest } from '../errors.js';
@@ -103,7 +103,7 @@ const kioskLimiter = rateLimit({ windowMs: 15 * 60e3, limit: 10, standardHeaders
 /** Para salir del modo kiosco: verifica la contraseña del admin. */
 r.post('/verify-admin', kioskLimiter, async (req, res) => {
   const b = parse(z.object({ password: z.string().min(1).max(200) }), req.body);
-  const ok = await checkAdminCredentials(process.env.ADMIN_USER, b.password);
+  const ok = await checkAdminCredentials((await adminAccount()).user, b.password);
   res.status(ok ? 200 : 401).json({ ok });
 });
 
