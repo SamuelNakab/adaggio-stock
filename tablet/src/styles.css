@@ -144,3 +144,11 @@ button:disabled { cursor: default; }
 .code span.on { border-color: var(--bordo); }
 .pair-keys { width: 360px; display: flex; flex-direction: column; gap: 10px; }
 .pair-keys .k { height: 72px; background: #fff; }
+
+/* Pantalla negra fuera de horario */
+.sleep {
+  position: fixed; inset: 0; z-index: 100; border: 0; margin: 0; padding: 0;
+  background: #000; color: #3a3a3a; font: 600 20px 'Open Sans', sans-serif;
+  display: flex; align-items: flex-end; justify-content: center; padding-bottom: 32px;
+  cursor: pointer;
+}

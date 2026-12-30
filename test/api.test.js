@@ -252,6 +252,8 @@ describe('reportes', () => {
     assert.equal(pis.sold_grams, 833.333);
     const fru = body.rows.find((r) => r.flavor === 'Frutilla');
     assert.equal(fru.tastings, 2); // vasito + cucharita
+    assert.equal(fru.tastings_cup, 1);
+    assert.equal(fru.tastings_spoon, 1);
     assert.equal(fru.cuc_2, 1);
     assert.equal(fru.lost_grams, 30); // sin extra en vasos/cucurucho
     assert.equal(body.rows.length, 46); // Durazno dado de baja sin movimientos no aparece
@@ -289,7 +291,7 @@ describe('reportes', () => {
     const headers = ws.getRow(5).values.slice(1);
     assert.deepEqual(headers, [
       'Sabor', 'Desde', 'Stock inicial (kg)', ...REPEAT_COLUMNS.map((c) => c[3]),
-      'Degustaciones', 'Peso vendido (kg)', 'Peso perdido (kg)', 'Cantidad de pedidos totales', 'Stock actual (kg)',
+      'Degustaciones vasito', 'Degustaciones cucharita', 'Peso vendido (kg)', 'Peso perdido (kg)', 'Cantidad de pedidos totales', 'Stock actual (kg)',
     ]);
     assert.equal(ws.getRow(6).getCell(1).value, 'Dulce de leche');
     assert.equal(ws.getRow(6 + 46).getCell(1).value, 'Total');

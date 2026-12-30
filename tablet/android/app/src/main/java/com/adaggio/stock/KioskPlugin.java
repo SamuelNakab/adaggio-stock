@@ -3,6 +3,7 @@ package com.adaggio.stock;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.net.Uri;
+import android.view.WindowManager;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -65,6 +66,20 @@ public class KioskPlugin extends Plugin {
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         getContext().startActivity(i);
         call.resolve();
+    }
+
+    /** Brillo de esta pantalla: 0.01 a 1, o -1 para volver al brillo del sistema. */
+    @PluginMethod
+    public void setBrightness(PluginCall call) {
+        Double level = call.getDouble("level", -1.0);
+        getActivity().runOnUiThread(() -> {
+            WindowManager.LayoutParams lp = getActivity().getWindow().getAttributes();
+            lp.screenBrightness = level < 0
+                ? WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                : (float) Math.max(0.01, Math.min(1.0, level));
+            getActivity().getWindow().setAttributes(lp);
+            call.resolve();
+        });
     }
 
     private String version() {

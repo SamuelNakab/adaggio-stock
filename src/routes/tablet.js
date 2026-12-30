@@ -6,6 +6,8 @@ import { pairDevice, requireDevice, checkAdminCredentials } from '../auth.js';
 import { createOrder, lastOrder, voidLastOrder, createLoad, listLoads, stockOverview } from '../services/stock.js';
 import { getDisplay, isInDisplay } from '../services/display.js';
 import { badRequest } from '../errors.js';
+import { getSettings } from '../settings.js';
+import { TZ } from '../time.js';
 
 const r = Router();
 
@@ -41,7 +43,9 @@ r.get('/catalog', async (req, res) => {
     }
     byCat.get(f.category_id).flavors.push({ id: f.id, name: f.name, status: f.status, in_display: isInDisplay(display, f.id, f.name) });
   }
-  res.json({ device: req.device, sizes, categories, server_time: new Date().toISOString() });
+  const st = await getSettings();
+  const screen = { off_enabled: Boolean(st.screen_off_enabled), open_time: st.screen_open_time, close_time: st.screen_close_time, tz: TZ };
+  res.json({ device: req.device, sizes, categories, screen, server_time: new Date().toISOString() });
 });
 
 const orderSchema = z.object({

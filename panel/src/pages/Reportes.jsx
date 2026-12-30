@@ -79,7 +79,7 @@ export default function Reportes() {
           <div className="grid-cards">
             <div className="stat"><span className="label">Peso vendido</span><span className="value">{kg(t.sold_grams)}</span></div>
             <div className="stat"><span className="label">Peso perdido</span><span className="value" style={{ color: 'var(--red-text)' }}>{kg(t.lost_grams)}</span><span className="small">Degustaciones + servido extra + mermas y ajustes</span></div>
-            <div className="stat"><span className="label">Degustaciones</span><span className="value">{t.tastings}</span></div>
+            <div className="stat"><span className="label">Degustaciones</span><span className="value">{t.tastings}</span><span className="small">{t.tastings_cup} de vasito · {t.tastings_spoon} de cucharita</span></div>
             <div className="stat"><span className="label">Elegidos estando en vitrina</span><span className="value">{dispTotal ? `${Math.round((t.display_in_orders / dispTotal) * 100)} %` : '—'}</span><span className="small">{t.display_in_orders} de {dispTotal} veces que se pidió un sabor</span></div>
           </div>
 
@@ -88,14 +88,15 @@ export default function Reportes() {
             <p className="small" style={{ margin: '6px 0 0' }}>"1 kg · 2" = veces que el sabor salió en un kilo de 2 sabores. En el Excel cada columna lleva el nombre completo, y vienen tres hojas más: Vitrina, Vitrina por día y Detalle de ventas.</p>
           </div>
           <div className="table-wrap">
-            <table className="t compact" style={{ minWidth: 2000 }}>
+            <table className="t compact" style={{ minWidth: 2080 }}>
               <thead>
                 <tr>
                   <th scope="col" style={{ width: '9%' }}>Sabor</th>
                   <th scope="col" style={{ width: '7%' }}>Desde</th>
                   <th scope="col" className="r" style={{ width: '5%' }}>Stock inicial</th>
                   {REPS.map(([k, h]) => <th key={k} scope="col" className="r" style={{ width: '3.6%' }}>{h}</th>)}
-                  <th scope="col" className="r" style={{ width: '4%' }}>Degust.</th>
+                  <th scope="col" className="r" style={{ width: '4%' }}>Degust. vasito</th>
+                  <th scope="col" className="r" style={{ width: '4%' }}>Degust. cucharita</th>
                   <th scope="col" className="r" style={{ width: '5%' }}>Peso vendido</th>
                   <th scope="col" className="r" style={{ width: '5%' }}>Peso perdido</th>
                   <th scope="col" className="r" style={{ width: '4%' }}>Pedidos</th>
@@ -109,7 +110,8 @@ export default function Reportes() {
                     <td style={{ whiteSpace: 'nowrap' }}>{r.since_label}</td>
                     <td className="r">{kg(r.stock_start_grams, { unit: false })}</td>
                     {REPS.map(([k]) => <td key={k} className="r">{r[k] || ''}</td>)}
-                    <td className="r">{r.tastings || ''}</td>
+                    <td className="r">{r.tastings_cup || ''}</td>
+                    <td className="r">{r.tastings_spoon || ''}</td>
                     <td className="r" style={{ fontWeight: 600 }}>{kg(r.sold_grams, { unit: false })}</td>
                     <td className="r" style={{ color: 'var(--red-text)' }}>{kg(r.lost_grams, { unit: false })}</td>
                     <td className="r">{r.orders}</td>
@@ -123,7 +125,8 @@ export default function Reportes() {
                   <td><br /></td>
                   <td className="r">{kg(t.stock_start_grams, { unit: false })}</td>
                   {REPS.map(([k]) => <td key={k} className="r">{t[k]}</td>)}
-                  <td className="r">{t.tastings}</td>
+                  <td className="r">{t.tastings_cup}</td>
+                  <td className="r">{t.tastings_spoon}</td>
                   <td className="r">{kg(t.sold_grams, { unit: false })}</td>
                   <td className="r">{kg(t.lost_grams, { unit: false })}</td>
                   <td className="r">{t.orders}</td>

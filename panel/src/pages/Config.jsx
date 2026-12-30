@@ -146,6 +146,74 @@ function Tablets({ setMsg }) {
   );
 }
 
+function ScreenHours({ settings, setSettings, setMsg }) {
+  const [open, setOpen] = useState(settings.screen_open_time);
+  const [close, setClose] = useState(settings.screen_close_time);
+  const save = async (patch, okText) => {
+    try {
+      const d = await api('/settings', { method: 'PATCH', body: patch });
+      setSettings(d.settings);
+      setMsg({ kind: 'ok', text: okText });
+    } catch (e) { setMsg({ kind: 'error', text: e.message }); }
+  };
+  return (
+    <section className="card">
+      <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+        <h2>Pantalla fuera de horario</h2>
+        <button type="button" className={`chip ${settings.screen_off_enabled ? 'ok' : 'muted'}`} style={{ border: 0, cursor: 'pointer' }}
+          onClick={() => save({ screen_off_enabled: !settings.screen_off_enabled }, settings.screen_off_enabled ? 'Pantalla fuera de horario apagada.' : 'Pantalla fuera de horario activada.')}>
+          {settings.screen_off_enabled ? 'Activado · tocá para apagar' : 'Apagado · tocá para activar'}
+        </button>
+      </div>
+      <div className="row">
+        <div className="field" style={{ flex: '1 1 110px' }}><label htmlFor="s1">Abre</label><input id="s1" className="input" inputMode="numeric" placeholder="12:00" maxLength={5} value={open} onChange={(e) => setOpen(e.target.value)} /></div>
+        <div className="field" style={{ flex: '1 1 110px' }}><label htmlFor="s2">Cierra</label><input id="s2" className="input" inputMode="numeric" placeholder="00:30" maxLength={5} value={close} onChange={(e) => setClose(e.target.value)} /></div>
+        <button type="button" className="btn ghost" style={{ height: 42 }} disabled={open === settings.screen_open_time && close === settings.screen_close_time}
+          onClick={() => save({ screen_open_time: open, screen_close_time: close }, 'Horario guardado.')}>Guardar</button>
+      </div>
+      <p className="small" style={{ margin: 0 }}>Fuera de ese horario la tablet pone la pantalla en negro con el brillo al mínimo, para cuidar la pantalla y la batería. Si alguien la toca, se prende 2 minutos. Necesita la app 1.2.0 o más nueva.</p>
+    </section>
+  );
+}
+
+function Backups({ setMsg }) {
+  const [data, setData] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const load = () => api('/backups').then(setData).catch((e) => setMsg({ kind: 'error', text: e.message }));
+  useEffect(() => { load(); }, []);
+  const run = async () => {
+    setBusy(true);
+    try {
+      const r = await api('/backups', { method: 'POST' });
+      setMsg(r.ok ? { kind: 'ok', text: 'Copia de seguridad hecha.' } : { kind: 'error', text: `No se pudo hacer la copia: ${r.detail}` });
+      await load();
+    } catch (e) { setMsg({ kind: 'error', text: e.message }); } finally { setBusy(false); }
+  };
+  if (!data) return <section className="card"><h2>Copias de seguridad</h2><Loading /></section>;
+  const last = data.log[0];
+  return (
+    <section className="card">
+      <h2>Copias de seguridad</h2>
+      {!data.configured && <Notice kind="info">Las copias no están configuradas en el servidor.</Notice>}
+      {data.error && <Notice kind="error">{data.error}</Notice>}
+      <p style={{ margin: 0 }}>
+        {last ? (last.ok ? <>Última copia: <strong>{fmtDateTime(last.created_at)}</strong></> : <span style={{ color: 'var(--red-text)' }}>La última copia falló ({fmtDateTime(last.created_at)}): {last.detail}</span>) : 'Todavía no se hizo ninguna copia.'}
+      </p>
+      <p className="small" style={{ margin: 0 }}>Se hace una copia completa todos los días a las 05:30 y se guardan las últimas {data.keep}.</p>
+      {data.files.length > 0 && (
+        <ul style={{ margin: 0, paddingLeft: 18 }}>
+          {data.files.slice(0, 5).map((f) => (
+            <li key={f.key} className="small">
+              <a href={`/api/admin/backups/download?key=${encodeURIComponent(f.key)}`}>{f.key.replace('copias/', '')}</a> · {Math.max(1, Math.round(f.size / 1024))} KB
+            </li>
+          ))}
+        </ul>
+      )}
+      <button type="button" className="btn ghost" style={{ alignSelf: 'flex-start' }} disabled={busy || !data.configured} onClick={run}>Hacer una copia ahora</button>
+    </section>
+  );
+}
+
 function Account({ setMsg }) {
   const [f, setF] = useState({ current: '', next: '', repeat: '' });
   const submit = async (e) => {
@@ -210,6 +278,8 @@ export default function Config() {
           <button type="button" className="btn ghost" style={{ alignSelf: 'flex-start' }} disabled={String(settings.cutoff_hour) === cutoff} onClick={saveCutoff}>Guardar</button>
         </section>
         <Tablets setMsg={setMsg} />
+        <ScreenHours settings={settings} setSettings={setSettings} setMsg={setMsg} />
+        <Backups setMsg={setMsg} />
         <Account setMsg={setMsg} />
       </div>
     </>

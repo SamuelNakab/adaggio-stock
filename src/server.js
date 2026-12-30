@@ -2,6 +2,7 @@ import { createApp } from './app.js';
 import { migrate } from './migrate.js';
 import { closePool } from './db.js';
 import { startAlertScheduler } from './services/alerts.js';
+import { startBackupScheduler } from './services/backup.js';
 
 const port = Number(process.env.PORT) || 3000;
 
@@ -19,10 +20,12 @@ await migrate();
 const app = createApp();
 const server = app.listen(port, () => console.log(`[server] escuchando en :${port}`));
 const job = process.env.DISABLE_CRON === 'true' ? null : startAlertScheduler();
+const backupJob = process.env.DISABLE_CRON === 'true' ? null : startBackupScheduler();
 
 const shutdown = async (sig) => {
   console.log(`[server] ${sig}, cerrando`);
   job?.stop();
+  backupJob?.stop();
   server.close(async () => {
     await closePool();
     process.exit(0);

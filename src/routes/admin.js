@@ -8,6 +8,7 @@ import {
 import {
   stockOverview, toppingOverview, listLoads, createLoad, approveLoad, rejectLoad, addWaste, adjustStock, recentMovements, voidOrderAdmin,
 } from '../services/stock.js';
+import { runBackup, listBackups, backupStore, KEEP } from '../services/backup.js';
 import {
   createTopping, updateTopping, loadTopping, adjustTopping, recentToppingMovements, setComposition,
 } from '../services/toppings.js';
@@ -302,7 +303,12 @@ const publicSettings = (s) => ({
   whatsapp_to: s.whatsapp_to,
   whatsapp_time: s.whatsapp_time,
   twilio_configured: Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_WHATSAPP_FROM),
+  screen_off_enabled: s.screen_off_enabled,
+  screen_open_time: s.screen_open_time,
+  screen_close_time: s.screen_close_time,
 });
+
+const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Formato HH:MM');
 
 r.get('/settings', async (_req, res) => {
   res.json({ settings: publicSettings(await getSettings()) });
@@ -314,7 +320,13 @@ r.patch('/settings', async (req, res) => {
     whatsapp_enabled: z.boolean().optional(),
     whatsapp_to: z.string().regex(/^\+\d{8,15}$/, 'Formato +5491112345678').optional(),
     whatsapp_time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Formato HH:MM').optional(),
+    screen_off_enabled: z.boolean().optional(),
+    screen_open_time: hhmm.optional(),
+    screen_close_time: hhmm.optional(),
   }), req.body);
+  if (b.screen_open_time && b.screen_close_time && b.screen_open_time === b.screen_close_time) {
+    throw badRequest('HORARIO_INVALIDO', 'La hora de apertura y la de cierre no pueden ser iguales');
+  }
   await setSettings({ query }, b);
   res.json({ settings: publicSettings(await getSettings()) });
 });
@@ -326,6 +338,34 @@ r.get('/whatsapp/preview', async (_req, res) => {
 
 r.post('/whatsapp/test', async (_req, res) => {
   res.json(await runDailyAlert({ force: true }));
+});
+
+// ---------- Copias de seguridad ----------
+
+r.get('/backups', async (_req, res) => {
+  const { rows: log } = await query('SELECT id, created_at, ok, file_key, bytes, detail FROM backup_log ORDER BY created_at DESC LIMIT 10');
+  let list = { configured: false, files: [] };
+  let error = null;
+  try {
+    list = await listBackups();
+  } catch (e) {
+    error = `No se pudo leer el lugar de las copias: ${e.message}`;
+  }
+  res.json({ configured: list.configured, files: list.files.slice(0, 30), total: list.files.length, keep: KEEP, log, error });
+});
+
+r.post('/backups', async (_req, res) => {
+  res.status(201).json(await runBackup());
+});
+
+r.get('/backups/download', async (req, res) => {
+  const key = parse(z.string().regex(/^copias\/adaggio-[\d-]+\.json\.gz$/), req.query.key);
+  const store = backupStore();
+  if (!store) throw badRequest('COPIAS_SIN_CONFIGURAR', 'Las copias de seguridad no están configuradas');
+  const body = await store.get(key);
+  res.set('Content-Type', 'application/gzip');
+  res.set('Content-Disposition', `attachment; filename="${key.split('/')[1]}"`);
+  res.send(body);
 });
 
 // ---------- Tablets ----------

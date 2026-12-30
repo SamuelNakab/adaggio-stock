@@ -162,6 +162,8 @@ export async function buildReport(params) {
       stock_start_grams: round3(f.stock_start),
       ...repeats,
       tastings: tastingsOf(f.id),
+      tastings_cup: get(f.id, 'degustacion_vasito', 1),
+      tastings_spoon: get(f.id, 'degustacion_cucharita', 1),
       sold_grams: round3(f.sold),
       lost_grams: round3(f.lost),
       orders,
@@ -176,7 +178,7 @@ export async function buildReport(params) {
   }
 
   const totals = {
-    flavor: 'Total', stock_start_grams: 0, tastings: 0, sold_grams: 0, lost_grams: 0, orders: 0, stock_end_grams: 0,
+    flavor: 'Total', stock_start_grams: 0, tastings: 0, tastings_cup: 0, tastings_spoon: 0, sold_grams: 0, lost_grams: 0, orders: 0, stock_end_grams: 0,
     display_in_orders: 0, display_out_orders: 0, display_in_sold_grams: 0, display_out_sold_grams: 0,
   };
   for (const [key] of REPEAT_COLUMNS) totals[key] = 0;

@@ -5,6 +5,10 @@ const DEFAULTS = {
   whatsapp_enabled: true,
   whatsapp_to: '+5491130453310',
   whatsapp_time: '23:00',
+  // Pantalla de la tablet en negro fuera del horario del local (se despierta al tocarla).
+  screen_off_enabled: false,
+  screen_open_time: '12:00',
+  screen_close_time: '00:30',
 };
 
 export async function getSettings(db = { query }) {

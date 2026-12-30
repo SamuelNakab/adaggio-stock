@@ -4,7 +4,8 @@ import {
   loadCatalog, saveCatalog, loadLast, saveLast, enqueueOrder, enqueueLoad, dropQueuedOrder,
   flushQueues, orderQueue, pendingCount,
 } from './store.js';
-import { kioskStart } from './kiosk.js';
+import { kioskStart, setBrightness } from './kiosk.js';
+import { isClosed } from './screenHours.js';
 import { headerDate } from './format.js';
 import Pair from './screens/Pair.jsx';
 import Home from './screens/Home.jsx';
@@ -29,6 +30,7 @@ export default function App() {
   const [voidOpen, setVoidOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
   const [now, setNow] = useState(new Date());
+  const [lastTouch, setLastTouch] = useState(Date.now());
   const syncing = useRef(false);
   const toastTimer = useRef(null);
 
@@ -87,6 +89,35 @@ export default function App() {
     const t = setInterval(() => setNow(new Date()), 15_000);
     return () => clearInterval(t);
   }, []);
+
+  // Fuera del horario del local: pantalla negra y brillo al mínimo. Tocarla la prende 2 minutos.
+  const WAKE_MS = 2 * 60_000;
+  const sleeping = Boolean(token && catalog && !adminOpen && isClosed(now, catalog.screen) && now.getTime() - lastTouch > WAKE_MS);
+  useEffect(() => {
+    setBrightness(sleeping ? 0.01 : -1);
+  }, [sleeping]);
+  useEffect(() => {
+    if (!sleeping) return;
+    // Al dormirse vuelve a la pantalla de inicio.
+    setScreen('home');
+    setSize(null);
+    setVoidOpen(false);
+  }, [sleeping]);
+  const touched = () => setLastTouch(Date.now());
+  const wokeAt = useRef(0);
+  const wake = (e) => {
+    e.preventDefault();
+    wokeAt.current = Date.now();
+    setLastTouch(Date.now());
+    setNow(new Date());
+  };
+  // El toque que despierta la pantalla no tiene que apretar lo que queda debajo.
+  const swallowWakeClick = (e) => {
+    if (Date.now() - wokeAt.current < 600) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  };
 
   const goHome = () => {
     setScreen('home');
@@ -211,7 +242,7 @@ export default function App() {
   }
 
   return (
-    <div className="app">
+    <div className="app" onPointerDownCapture={touched} onClickCapture={swallowWakeClick}>
       {header}
       {body}
       {voidOpen && last && <VoidDialog order={last} onCancel={() => setVoidOpen(false)} onConfirm={voidLast} />}
@@ -223,6 +254,11 @@ export default function App() {
           onUnpair={() => { lostPairing(); setCatalog(null); saveCatalog(null); setLast(null); saveLast(null); setAdminOpen(false); }}
           showToast={showToast}
         />
+      )}
+      {sleeping && (
+        <button type="button" className="sleep" onPointerDown={wake} aria-label="Tocá para usar la tablet">
+          <span>Fuera de horario · tocá para usar</span>
+        </button>
       )}
       {toast && (
         <div className={`toast${toast.bad ? ' bad' : ''}`} role="status">

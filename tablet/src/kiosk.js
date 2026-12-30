@@ -15,3 +15,4 @@ export async function kioskStatus() {
 export const kioskStart = (auto = false) => (isNative ? Kiosk.start({ auto }).catch(() => {}) : Promise.resolve());
 export const kioskStop = () => (isNative ? Kiosk.stop().catch(() => {}) : Promise.resolve());
 export const openExternal = (url) => (isNative ? Kiosk.openUrl({ url }).catch(() => {}) : window.open(url, '_blank'));
+export const setBrightness = (level) => (isNative ? Kiosk.setBrightness({ level }).catch(() => {}) : Promise.resolve());

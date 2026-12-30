@@ -5,4 +5,4 @@
 - Nunca editar una migración ya aplicada: agregar `migrations/NNN_nombre.sql`.
 - Antes de pushear: `npm test` contra un Postgres de prueba (los tests borran el esquema).
 - Fechas al usuario: dd/mm/aaaa y hora de 24 h, zona America/Argentina/Buenos_Aires.
-- Railway: el proyecto es `adaggio-stock`. No tocar ningún otro proyecto de Railway.
+- Railway: el proyecto es `adaggio-stock` (id 88ada093-9921-40df-a0a1-ba9f1a739bd7; servicios `adaggio-servidor`, `adaggio-base-de-datos` y bucket `adaggio-copias-de-seguridad`). No tocar ningún otro proyecto de Railway.
