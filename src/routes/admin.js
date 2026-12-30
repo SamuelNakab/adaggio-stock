@@ -9,13 +9,14 @@ import {
   stockOverview, toppingOverview, listLoads, createLoad, approveLoad, rejectLoad, addWaste, adjustStock, recentMovements, voidOrderAdmin,
 } from '../services/stock.js';
 import { runBackup, listBackups, backupStore, KEEP } from '../services/backup.js';
+import { vapidKeys, subscribe, listSubscriptions, removeSubscription } from '../services/push.js';
 import {
   createTopping, updateTopping, loadTopping, adjustTopping, recentToppingMovements, setComposition,
 } from '../services/toppings.js';
 import { buildReport, MODES } from '../services/report.js';
 import { getDisplay, setDisplaySlots, displayLog } from '../services/display.js';
 import { reportToXlsx, reportFilename } from '../services/xlsx.js';
-import { runDailyAlert, buildLowStockMessage } from '../services/alerts.js';
+import { runDailyAlert, buildLowStockMessage, pushPayload } from '../services/alerts.js';
 import { getSettings, setSettings } from '../settings.js';
 import { badRequest, notFound, unauthorized } from '../errors.js';
 import { parseDate } from '../time.js';
@@ -70,7 +71,7 @@ r.get('/stock', async (_req, res) => {
   const flavors = await stockOverview();
   const toppings = await toppingOverview();
   const pending = await query(`SELECT COUNT(*) AS n FROM stock_loads WHERE status = 'pending'`);
-  const lastAlert = await query(`SELECT sent_at, ok, detail FROM alert_log WHERE channel = 'whatsapp' ORDER BY sent_at DESC LIMIT 1`);
+  const lastAlert = await query(`SELECT sent_at, ok, detail FROM alert_log WHERE channel IN ('aviso', 'whatsapp') ORDER BY sent_at DESC LIMIT 1`);
   res.json({
     flavors,
     toppings,
@@ -299,6 +300,7 @@ r.patch('/sizes/:code', async (req, res) => {
 
 const publicSettings = (s) => ({
   cutoff_hour: s.cutoff_hour,
+  push_enabled: s.push_enabled !== false,
   whatsapp_enabled: s.whatsapp_enabled,
   whatsapp_to: s.whatsapp_to,
   whatsapp_time: s.whatsapp_time,
@@ -317,6 +319,7 @@ r.get('/settings', async (_req, res) => {
 r.patch('/settings', async (req, res) => {
   const b = parse(z.object({
     cutoff_hour: z.number().int().min(0).max(12).optional(),
+    push_enabled: z.boolean().optional(),
     whatsapp_enabled: z.boolean().optional(),
     whatsapp_to: z.string().regex(/^\+\d{8,15}$/, 'Formato +5491112345678').optional(),
     whatsapp_time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Formato HH:MM').optional(),
@@ -333,10 +336,46 @@ r.patch('/settings', async (req, res) => {
 
 r.get('/whatsapp/preview', async (_req, res) => {
   const msg = await buildLowStockMessage();
-  res.json({ count: msg.count, text: msg.text });
+  res.json({ count: msg.count, text: msg.text, push_body: pushPayload(msg).body });
 });
 
 r.post('/whatsapp/test', async (_req, res) => {
+  res.json(await runDailyAlert({ force: true }));
+});
+
+// ---------- Avisos al celular (notificaciones del panel) ----------
+
+r.get('/push/public-key', async (_req, res) => {
+  res.json({ key: (await vapidKeys()).publicKey });
+});
+
+r.get('/push/subscriptions', async (_req, res) => {
+  const subs = await listSubscriptions();
+  res.json({ subscriptions: subs.map(({ endpoint, ...s }) => ({ ...s, endpoint_tail: endpoint.slice(-12) })) });
+});
+
+r.post('/push/subscriptions', async (req, res) => {
+  const b = parse(z.object({
+    subscription: z.object({
+      endpoint: z.url().max(1000).refine((u) => u.startsWith('https://'), 'Tiene que ser https'),
+      keys: z.object({ p256dh: z.string().min(10).max(200), auth: z.string().min(4).max(100) }),
+    }),
+    label: z.string().trim().min(1).max(60),
+  }), req.body);
+  const sub = await subscribe({
+    endpoint: b.subscription.endpoint, p256dh: b.subscription.keys.p256dh, auth: b.subscription.keys.auth,
+    label: b.label, userAgent: String(req.get('user-agent') || '').slice(0, 300),
+  });
+  res.status(201).json({ subscription: sub });
+});
+
+r.delete('/push/subscriptions/:id', async (req, res) => {
+  await removeSubscription(parse(z.coerce.number().int().positive(), req.params.id));
+  res.json({ ok: true });
+});
+
+/** Aviso de prueba: lo que se mandaría ahora, a todos los celulares activados. */
+r.post('/alerts/test', async (_req, res) => {
   res.json(await runDailyAlert({ force: true }));
 });
 

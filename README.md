@@ -9,7 +9,8 @@ Este repo contiene el **backend** (API + tareas programadas) y el **panel** (`pa
 - Node 22 + Express 5 (JavaScript, ESM)
 - PostgreSQL (única base de datos). Migraciones SQL en `migrations/`, se aplican solas al arrancar.
 - Desplegado en Railway: un servicio que sirve la API y el panel, más un Postgres.
-- WhatsApp por Twilio (aviso diario de stock bajo).
+- Aviso diario de stock bajo como notificación al celular (web push desde el panel; las claves VAPID se generan solas y quedan en la base). WhatsApp por Twilio queda como opción.
+- Panel adaptado al celular, instalable en la pantalla de inicio (manifest + service worker).
 
 ## Cómo se calcula el stock
 

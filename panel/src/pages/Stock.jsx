@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { PushBanner } from '../components/Avisos.jsx';
 import { api } from '../api.js';
 import { fmtDateTime, kg } from '../format.js';
 import { Loading, Notice, StatusChip } from '../components/ui.jsx';
@@ -44,6 +45,7 @@ export default function Stock() {
           <Link className="btn" to="/mermas">Cargar o ajustar stock</Link>
         </span>
       </div>
+      <PushBanner />
 
       <div className="grid-cards">
         <div className="stat"><span className="label">En rojo</span><span className="value" style={{ color: 'var(--red-text)' }}>{s.red} {s.red === 1 ? 'sabor' : 'sabores'}</span></div>
@@ -53,7 +55,7 @@ export default function Stock() {
           <span className="value">{s.pending_loads} {s.pending_loads === 1 ? 'carga' : 'cargas'} →</span>
         </Link>
         <div className="stat">
-          <span className="label">Último aviso por WhatsApp</span>
+          <span className="label">Último aviso</span>
           <span className="value" style={{ fontSize: 20, lineHeight: 1.6 }}>{s.last_alert ? fmtDateTime(s.last_alert.sent_at) : 'Todavía ninguno'}</span>
           {s.last_alert && !s.last_alert.ok && <span className="small">{s.last_alert.detail}</span>}
         </div>
@@ -70,16 +72,16 @@ export default function Stock() {
       </div>
 
       <div className="table-wrap">
-        <table className="t" style={{ minWidth: 900 }}>
+        <table className="t stock-table">
           <thead>
             <tr>
               <th scope="col" style={{ width: '22%' }}>Sabor</th>
-              <th scope="col" style={{ width: '12%' }}>Categoría</th>
+              <th scope="col" className="hide-m" style={{ width: '12%' }}>Categoría</th>
               <th scope="col" className="r" style={{ width: '12%' }}>Stock actual</th>
-              <th scope="col" className="r" style={{ width: '15%' }}>Amarillo con o menos</th>
-              <th scope="col" className="r" style={{ width: '15%' }}>Rojo con o menos</th>
+              <th scope="col" className="r hide-m" style={{ width: '15%' }}>Amarillo con o menos</th>
+              <th scope="col" className="r hide-m" style={{ width: '15%' }}>Rojo con o menos</th>
               <th scope="col" style={{ width: '9%' }}>Estado</th>
-              <th scope="col" style={{ width: '15%' }}>Última carga validada</th>
+              <th scope="col" className="hide-m" style={{ width: '15%' }}>Última carga validada</th>
             </tr>
           </thead>
           <tbody>
@@ -89,17 +91,17 @@ export default function Stock() {
                   {f.name}
                   {f.base_flavor && <div className="small" style={{ fontWeight: 400 }}>Balde de {f.base_flavor}</div>}
                 </th>
-                <td>{f.category}</td>
+                <td className="hide-m">{f.category}</td>
                 <td className="r" style={{ fontWeight: 700, color: f.stock_grams < 0 ? 'var(--red-text)' : undefined }}>{kg(f.stock_grams)}</td>
-                <td className="r">{kg(f.stock_yellow_grams)}</td>
-                <td className="r">{kg(f.stock_red_grams)}</td>
+                <td className="r hide-m">{kg(f.stock_yellow_grams)}</td>
+                <td className="r hide-m">{kg(f.stock_red_grams)}</td>
                 <td>
                   <StatusChip status={f.status} />
                   {f.reasons.some((r) => r.kind === 'topping') && (
                     <div className="small">Poco: {f.reasons.filter((r) => r.kind === 'topping').map((r) => r.name.toLowerCase()).join(', ')}</div>
                   )}
                 </td>
-                <td>{f.last_load_at ? fmtDateTime(f.last_load_at) : 'Sin cargas'}</td>
+                <td className="hide-m">{f.last_load_at ? fmtDateTime(f.last_load_at) : 'Sin cargas'}</td>
               </tr>
             ))}
             {!flavors.length && <tr><td colSpan={7} className="small">No hay sabores con ese filtro.</td></tr>}

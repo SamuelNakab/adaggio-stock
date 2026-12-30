@@ -2,7 +2,8 @@ import { query } from './db.js';
 
 const DEFAULTS = {
   cutoff_hour: 5,
-  whatsapp_enabled: true,
+  push_enabled: true,
+  whatsapp_enabled: false,
   whatsapp_to: '+5491130453310',
   whatsapp_time: '23:00',
   // Pantalla de la tablet en negro fuera del horario del local (se despierta al tocarla).

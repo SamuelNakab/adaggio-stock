@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { fmtDateTime, parseNum } from '../format.js';
 import { Loading, Notice } from '../components/ui.jsx';
+import { AvisosCard } from '../components/Avisos.jsx';
 
 function Sizes({ setMsg }) {
   const [sizes, setSizes] = useState(null);
@@ -33,6 +34,7 @@ function Sizes({ setMsg }) {
     <section className="card">
       <h2>Tamaños</h2>
       <p className="small" style={{ margin: 0 }}>El servido extra se descuenta del stock y aparece como peso perdido. Los cambios valen para los pedidos nuevos.</p>
+      <div className="table-wrap">
       <table className="t">
         <thead>
           <tr>
@@ -53,6 +55,7 @@ function Sizes({ setMsg }) {
           ))}
         </tbody>
       </table>
+      </div>
       <button type="button" className="btn" style={{ alignSelf: 'flex-start' }} disabled={!dirty} onClick={save}>Guardar tamaños</button>
     </section>
   );
@@ -60,7 +63,6 @@ function Sizes({ setMsg }) {
 
 function WhatsApp({ settings, setSettings, setMsg }) {
   const [to, setTo] = useState(settings.whatsapp_to);
-  const [time, setTime] = useState(settings.whatsapp_time);
   const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => { api('/whatsapp/preview').then(setPreview).catch(() => {}); }, []);
@@ -83,7 +85,7 @@ function WhatsApp({ settings, setSettings, setMsg }) {
   return (
     <section className="card">
       <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-        <h2>Aviso diario por WhatsApp</h2>
+        <h2>WhatsApp (opcional)</h2>
         <button type="button" className={`chip ${settings.whatsapp_enabled ? 'ok' : 'muted'}`} style={{ border: 0, cursor: 'pointer' }}
           onClick={() => save({ whatsapp_enabled: !settings.whatsapp_enabled })}>
           {settings.whatsapp_enabled ? 'Activado · tocá para apagar' : 'Apagado · tocá para activar'}
@@ -92,11 +94,10 @@ function WhatsApp({ settings, setSettings, setMsg }) {
       {!settings.twilio_configured && <Notice kind="info">Falta configurar Twilio (las variables en Railway). Hasta entonces el aviso no se manda.</Notice>}
       <div className="row">
         <div className="field" style={{ flex: '2 1 200px' }}><label htmlFor="w1">Enviar a</label><input id="w1" className="input" value={to} onChange={(e) => setTo(e.target.value)} /></div>
-        <div className="field" style={{ flex: '1 1 110px' }}><label htmlFor="w2">Hora</label><input id="w2" className="input" inputMode="numeric" placeholder="23:00" maxLength={5} value={time} onChange={(e) => setTime(e.target.value)} /></div>
-        <button type="button" className="btn ghost" style={{ height: 42 }} disabled={to === settings.whatsapp_to && time === settings.whatsapp_time}
-          onClick={() => save({ whatsapp_to: to.replace(/[\s-]/g, ''), whatsapp_time: time })}>Guardar</button>
+        <button type="button" className="btn ghost" style={{ height: 42 }} disabled={to === settings.whatsapp_to}
+          onClick={() => save({ whatsapp_to: to.replace(/[\s-]/g, '') })}>Guardar</button>
       </div>
-      <p className="small" style={{ margin: 0 }}>Incluye todos los sabores que a esa hora están en amarillo o rojo. Si no hay ninguno, no se manda nada. El número va con +54 9 y sin el 15.</p>
+      <p className="small" style={{ margin: 0 }}>Además de la notificación, se puede mandar el mismo aviso por WhatsApp (a la hora del aviso). Necesita una cuenta de Twilio. El número va con +54 9 y sin el 15.</p>
       <div className="wa-preview">
         <div className="wa-bubble">{preview ? (preview.count ? preview.text : 'Hoy no hay sabores con stock bajo: no se mandaría nada.') : '…'}</div>
         <div className="small" style={{ marginTop: 8, color: '#4e6b3a' }}>Así se vería ahora</div>
@@ -261,8 +262,8 @@ export default function Config() {
       </div>
       <Notice kind={msg.kind}>{msg.text}</Notice>
       <div className="grid-forms" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(460px, 1fr))' }}>
+        <AvisosCard settings={settings} setSettings={setSettings} setMsg={setMsg} />
         <Sizes setMsg={setMsg} />
-        <WhatsApp settings={settings} setSettings={setSettings} setMsg={setMsg} />
       </div>
       <div className="grid-forms" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))' }}>
         <section className="card">
@@ -282,6 +283,10 @@ export default function Config() {
         <Backups setMsg={setMsg} />
         <Account setMsg={setMsg} />
       </div>
+      <details className="more">
+        <summary>WhatsApp (opcional)</summary>
+        <WhatsApp settings={settings} setSettings={setSettings} setMsg={setMsg} />
+      </details>
     </>
   );
 }
