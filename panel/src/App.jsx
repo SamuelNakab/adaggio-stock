@@ -9,6 +9,7 @@ import Validar from './pages/Validar.jsx';
 import Reportes from './pages/Reportes.jsx';
 import Mermas from './pages/Mermas.jsx';
 import Sabores from './pages/Sabores.jsx';
+import Complementos from './pages/Complementos.jsx';
 import Config from './pages/Config.jsx';
 
 export default function App() {
@@ -42,6 +43,7 @@ export default function App() {
         <Route path="/reportes" element={<Reportes />} />
         <Route path="/mermas" element={<Mermas />} />
         <Route path="/sabores" element={<Sabores />} />
+        <Route path="/complementos" element={<Complementos />} />
         <Route path="/configuracion" element={<Config />} />
       </Route>
       <Route path="*" element={<Navigate to="/stock" replace />} />

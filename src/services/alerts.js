@@ -1,31 +1,47 @@
 import cron from 'node-cron';
 import { query } from '../db.js';
 import { getSettings } from '../settings.js';
-import { stockOverview, businessDateOf } from './stock.js';
+import { stockOverview, toppingOverview, businessDateOf } from './stock.js';
 import { fmtDateTime, localHHMM, TZ } from '../time.js';
 
 const kg = (g) => (g / 1000).toFixed(3).replace('.', ',');
 
-/** Sabores activos en amarillo o rojo, y el texto del mensaje. */
+const qtyText = (q, unit) => `${Number(q).toLocaleString('es-AR', { maximumFractionDigits: 3 })} ${unit}`;
+
+/** Detalle de un sabor marcado: el balde y, si corresponde, qué complemento se está terminando. */
+function flavorDetail(f) {
+  const parts = [`${kg(f.stock_grams)} kg`];
+  const tops = f.reasons.filter((r) => r.kind === 'topping');
+  if (tops.length) parts.push(`poco: ${tops.map((t) => `${t.name.toLowerCase()} ${qtyText(t.stock_qty, t.unit)}`).join(', ')}`);
+  return parts.join(' · ');
+}
+
+/** Sabores activos en amarillo o rojo (y complementos bajos), y el texto del mensaje. */
 export async function buildLowStockMessage(now = new Date()) {
   const flavors = (await stockOverview({ query }, { onlyActive: true })).filter((f) => f.status !== 'ok');
+  const toppings = (await toppingOverview({ query }, { onlyActive: true })).filter((t) => t.status !== 'ok');
   const red = flavors.filter((f) => f.status === 'red');
   const yellow = flavors.filter((f) => f.status === 'yellow');
   const lines = [`Adaggio · Stock bajo — ${fmtDateTime(now)}`];
   if (red.length) {
     lines.push('Rojo:');
-    for (const f of red) lines.push(`• ${f.name}: ${kg(f.stock_grams)} kg`);
+    for (const f of red) lines.push(`• ${f.name}: ${flavorDetail(f)}`);
   }
   if (yellow.length) {
     lines.push('Amarillo:');
-    for (const f of yellow) lines.push(`• ${f.name}: ${kg(f.stock_grams)} kg`);
+    for (const f of yellow) lines.push(`• ${f.name}: ${flavorDetail(f)}`);
+  }
+  if (toppings.length) {
+    lines.push('Complementos:');
+    for (const t of toppings) lines.push(`• ${t.name}: ${qtyText(t.stock_qty, t.unit)} (${t.status === 'red' ? 'rojo' : 'amarillo'})`);
   }
   // Las variables de una plantilla de WhatsApp no pueden tener saltos de línea: va todo en una línea.
   const list = [
-    ...red.map((f) => `${f.name} ${kg(f.stock_grams)} kg (rojo)`),
-    ...yellow.map((f) => `${f.name} ${kg(f.stock_grams)} kg (amarillo)`),
+    ...red.map((f) => `${f.name} ${flavorDetail(f)} (rojo)`),
+    ...yellow.map((f) => `${f.name} ${flavorDetail(f)} (amarillo)`),
+    ...toppings.map((t) => `${t.name} ${qtyText(t.stock_qty, t.unit)} (${t.status === 'red' ? 'rojo' : 'amarillo'})`),
   ].join('; ');
-  return { count: flavors.length, text: lines.join('\n'), list, red, yellow };
+  return { count: flavors.length + toppings.length, text: lines.join('\n'), list, red, yellow, toppings };
 }
 
 /** Manda un WhatsApp por Twilio. Si faltan las credenciales, no manda y lo informa. */

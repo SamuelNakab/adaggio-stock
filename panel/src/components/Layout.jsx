@@ -9,6 +9,7 @@ const LINKS = [
   ['/reportes', 'Reportes'],
   ['/mermas', 'Mermas y ajustes'],
   ['/sabores', 'Sabores'],
+  ['/complementos', 'Complementos'],
   ['/configuracion', 'Configuración'],
 ];
 

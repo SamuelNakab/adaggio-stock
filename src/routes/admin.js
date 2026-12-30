@@ -6,8 +6,11 @@ import {
   SESSION_COOKIE, checkAdminCredentials, createSession, destroySession, requireAdmin, changeAdminPassword, createPairingCode,
 } from '../auth.js';
 import {
-  stockOverview, listLoads, createLoad, approveLoad, rejectLoad, addWaste, adjustStock, recentMovements, voidOrderAdmin,
+  stockOverview, toppingOverview, listLoads, createLoad, approveLoad, rejectLoad, addWaste, adjustStock, recentMovements, voidOrderAdmin,
 } from '../services/stock.js';
+import {
+  createTopping, updateTopping, loadTopping, adjustTopping, recentToppingMovements, setComposition,
+} from '../services/toppings.js';
 import { buildReport, MODES } from '../services/report.js';
 import { getDisplay, setDisplaySlots, displayLog } from '../services/display.js';
 import { reportToXlsx, reportFilename } from '../services/xlsx.js';
@@ -64,10 +67,12 @@ r.post('/password', async (req, res) => {
 
 r.get('/stock', async (_req, res) => {
   const flavors = await stockOverview();
+  const toppings = await toppingOverview();
   const pending = await query(`SELECT COUNT(*) AS n FROM stock_loads WHERE status = 'pending'`);
   const lastAlert = await query(`SELECT sent_at, ok, detail FROM alert_log WHERE channel = 'whatsapp' ORDER BY sent_at DESC LIMIT 1`);
   res.json({
     flavors,
+    toppings,
     summary: {
       red: flavors.filter((f) => f.active && f.status === 'red').length,
       yellow: flavors.filter((f) => f.active && f.status === 'yellow').length,
@@ -212,6 +217,59 @@ r.patch('/flavors/:id', async (req, res) => {
     [id, next.name, next.category_id, next.active, next.yellow_grams, next.red_grams],
   );
   res.json({ flavor: rows[0] });
+});
+
+// ---------- Complementos y gustos con base ----------
+
+const qtySchema = z.number().min(0).max(1000000);
+
+r.get('/toppings', async (_req, res) => {
+  const [toppings, flavors, movements] = await Promise.all([toppingOverview(), stockOverview(), recentToppingMovements(30)]);
+  res.json({ toppings, flavors, movements });
+});
+
+r.post('/toppings', async (req, res) => {
+  const b = parse(z.object({
+    name: z.string().trim().min(1).max(60),
+    unit: z.enum(['u', 'g']),
+    yellow_qty: qtySchema.default(0),
+    red_qty: qtySchema.default(0),
+  }), req.body);
+  res.status(201).json({ topping: await createTopping({ name: b.name, unit: b.unit, yellowQty: b.yellow_qty, redQty: b.red_qty }) });
+});
+
+r.patch('/toppings/:id', async (req, res) => {
+  const id = parse(z.coerce.number().int().positive(), req.params.id);
+  const b = parse(z.object({
+    name: z.string().trim().min(1).max(60).optional(),
+    unit: z.enum(['u', 'g']).optional(),
+    yellow_qty: qtySchema.optional(),
+    red_qty: qtySchema.optional(),
+    active: z.boolean().optional(),
+  }), req.body);
+  res.json({ topping: await updateTopping(id, { name: b.name, unit: b.unit, yellowQty: b.yellow_qty, redQty: b.red_qty, active: b.active }) });
+});
+
+r.post('/toppings/:id/load', async (req, res) => {
+  const id = parse(z.coerce.number().int().positive(), req.params.id);
+  const b = parse(z.object({ qty: z.number().positive().max(1000000), note: z.string().max(200).optional() }), req.body);
+  res.status(201).json(await loadTopping({ id, qty: b.qty, note: b.note }));
+});
+
+r.post('/toppings/:id/adjust', async (req, res) => {
+  const id = parse(z.coerce.number().int().positive(), req.params.id);
+  const b = parse(z.object({ real_qty: qtySchema, note: z.string().max(200).optional() }), req.body);
+  res.status(201).json(await adjustTopping({ id, realQty: b.real_qty, note: b.note }));
+});
+
+/** De qué balde sale un gusto y qué complementos lleva: PUT /flavors/12/composition */
+r.put('/flavors/:id/composition', async (req, res) => {
+  const id = parse(z.coerce.number().int().positive(), req.params.id);
+  const b = parse(z.object({
+    base_flavor_id: z.number().int().positive().nullable(),
+    toppings: z.array(z.object({ topping_id: z.number().int().positive(), qty_per_kg: z.number().min(0).max(100000) })).max(10),
+  }), req.body);
+  res.json(await setComposition(id, { baseFlavorId: b.base_flavor_id, toppings: b.toppings }));
 });
 
 // ---------- Configuración ----------

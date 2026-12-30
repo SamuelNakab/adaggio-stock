@@ -47,10 +47,13 @@ function Row({ f, categories, onSaved, onError }) {
   }
   return (
     <tr className={f.active ? '' : 'inactive'}>
-      <th scope="row">{f.name}</th>
+      <th scope="row">
+        {f.name}
+        {f.base_flavor && <div className="small" style={{ fontWeight: 400 }}>Usa el balde de {f.base_flavor} y sus umbrales</div>}
+      </th>
       <td>{f.category}</td>
-      <td className="r">{kgText(f.yellow_grams)} kg</td>
-      <td className="r">{kgText(f.red_grams)} kg</td>
+      <td className="r">{kgText(f.stock_yellow_grams)} kg</td>
+      <td className="r">{kgText(f.stock_red_grams)} kg</td>
       <td>{f.active ? <span style={{ color: 'var(--green-text)', fontWeight: 600 }}>Activo</span> : <span className="chip muted">Dado de baja</span>}</td>
       <td className="r">
         <span style={{ display: 'inline-flex', gap: 12 }}>

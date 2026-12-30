@@ -39,7 +39,10 @@ export default function Stock() {
           <h1>Stock</h1>
           <p className="sub">Actualizado {fmtDateTime(new Date())}</p>
         </div>
-        <Link className="btn" to="/mermas">Cargar o ajustar stock</Link>
+        <span style={{ display: 'inline-flex', gap: 8 }}>
+          <Link className="btn ghost" to="/complementos">Complementos</Link>
+          <Link className="btn" to="/mermas">Cargar o ajustar stock</Link>
+        </span>
       </div>
 
       <div className="grid-cards">
@@ -82,12 +85,20 @@ export default function Stock() {
           <tbody>
             {flavors.map((f) => (
               <tr key={f.id}>
-                <th scope="row">{f.name}</th>
+                <th scope="row">
+                  {f.name}
+                  {f.base_flavor && <div className="small" style={{ fontWeight: 400 }}>Balde de {f.base_flavor}</div>}
+                </th>
                 <td>{f.category}</td>
                 <td className="r" style={{ fontWeight: 700, color: f.stock_grams < 0 ? 'var(--red-text)' : undefined }}>{kg(f.stock_grams)}</td>
-                <td className="r">{kg(f.yellow_grams)}</td>
-                <td className="r">{kg(f.red_grams)}</td>
-                <td><StatusChip status={f.status} /></td>
+                <td className="r">{kg(f.stock_yellow_grams)}</td>
+                <td className="r">{kg(f.stock_red_grams)}</td>
+                <td>
+                  <StatusChip status={f.status} />
+                  {f.reasons.some((r) => r.kind === 'topping') && (
+                    <div className="small">Poco: {f.reasons.filter((r) => r.kind === 'topping').map((r) => r.name.toLowerCase()).join(', ')}</div>
+                  )}
+                </td>
                 <td>{f.last_load_at ? fmtDateTime(f.last_load_at) : 'Sin cargas'}</td>
               </tr>
             ))}
@@ -95,7 +106,7 @@ export default function Stock() {
           </tbody>
         </table>
       </div>
-      <p className="small" style={{ marginTop: -8 }}>Un balde lleno tiene 6 kg. Los sabores sin ninguna carga validada no se marcan; el stock negativo siempre se ve en rojo e indica que se vendió más de lo cargado.</p>
+      <p className="small" style={{ marginTop: -8 }}>Un balde lleno tiene 6 kg. Los sabores sin ninguna carga validada no se marcan; el stock negativo siempre se ve en rojo e indica que se vendió más de lo cargado. Los gustos con base (por ejemplo Sambayón Adaggio) muestran el balde de la base y se marcan también si se termina alguno de sus complementos.</p>
     </>
   );
 }
