@@ -9,6 +9,7 @@ import {
   stockOverview, toppingOverview, listLoads, createLoad, approveLoad, rejectLoad, addWaste, adjustStock, recentMovements, voidOrderAdmin,
 } from '../services/stock.js';
 import { runBackup, listBackups, backupStore, KEEP } from '../services/backup.js';
+import { statsMeta, salesByFlavor, salesTimeline } from '../services/stats.js';
 import { vapidKeys, subscribe, listSubscriptions, removeSubscription } from '../services/push.js';
 import {
   createTopping, updateTopping, loadTopping, adjustTopping, recentToppingMovements, setComposition,
@@ -391,6 +392,30 @@ r.delete('/push/subscriptions/:id', async (req, res) => {
 /** Aviso de prueba: lo que se mandaría ahora, a todos los celulares activados. */
 r.post('/alerts/test', async (_req, res) => {
   res.json(await runDailyAlert({ force: true }));
+});
+
+// ---------- Visualización (estadísticas) ----------
+
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha con formato AAAA-MM-DD');
+
+r.get('/stats/meta', async (_req, res) => {
+  res.json(await statsMeta());
+});
+
+r.get('/stats/by-flavor', async (req, res) => {
+  const q = parse(z.object({ from: isoDate, to: isoDate }), req.query);
+  res.json(await salesByFlavor(q));
+});
+
+r.get('/stats/timeline', async (req, res) => {
+  const q = parse(z.object({
+    from: isoDate,
+    to: isoDate,
+    group: z.enum(['day', 'week', 'month', 'year']),
+    category_id: z.coerce.number().int().positive().optional(),
+    flavor_id: z.coerce.number().int().positive().optional(),
+  }), req.query);
+  res.json(await salesTimeline({ from: q.from, to: q.to, group: q.group, categoryId: q.category_id ?? null, flavorId: q.flavor_id ?? null }));
 });
 
 // ---------- Copias de seguridad ----------

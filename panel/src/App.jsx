@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import { api, setOnUnauthorized } from './api.js';
 import Layout from './components/Layout.jsx';
@@ -11,6 +11,12 @@ import Mermas from './pages/Mermas.jsx';
 import Sabores from './pages/Sabores.jsx';
 import Complementos from './pages/Complementos.jsx';
 import Config from './pages/Config.jsx';
+import Visualizacion from './pages/Visualizacion.jsx';
+import { Loading } from './components/ui.jsx';
+
+// Los gráficos se cargan solo cuando se abren (la librería de gráficos es pesada).
+const KilosPorGusto = lazy(() => import('./pages/viz/KilosPorGusto.jsx'));
+const VentasEnElTiempo = lazy(() => import('./pages/viz/VentasEnElTiempo.jsx'));
 
 export default function App() {
   const [user, setUser] = useState(undefined); // undefined = cargando, null = sin sesión
@@ -41,6 +47,9 @@ export default function App() {
         <Route path="/vitrina" element={<Vitrina />} />
         <Route path="/validar" element={<Validar />} />
         <Route path="/reportes" element={<Reportes />} />
+        <Route path="/visualizacion" element={<Visualizacion />} />
+        <Route path="/visualizacion/gustos" element={<Suspense fallback={<Loading />}><KilosPorGusto /></Suspense>} />
+        <Route path="/visualizacion/tiempo" element={<Suspense fallback={<Loading />}><VentasEnElTiempo /></Suspense>} />
         <Route path="/mermas" element={<Mermas />} />
         <Route path="/sabores" element={<Sabores />} />
         <Route path="/complementos" element={<Complementos />} />

@@ -7,6 +7,7 @@ const LINKS = [
   ['/vitrina', 'Vitrina'],
   ['/validar', 'Validar cargas'],
   ['/reportes', 'Reportes'],
+  ['/visualizacion', 'Visualización'],
   ['/mermas', 'Mermas y ajustes'],
   ['/sabores', 'Sabores'],
   ['/complementos', 'Complementos'],
