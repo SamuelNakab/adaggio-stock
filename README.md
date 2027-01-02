@@ -11,7 +11,7 @@ Este repo contiene el **backend** (API + tareas programadas) y el **panel** (`pa
 - Desplegado en Railway: un servicio que sirve la API y el panel, más un Postgres.
 - Aviso diario de stock bajo como notificación al celular (web push desde el panel; las claves VAPID se generan solas y quedan en la base). WhatsApp por Twilio queda como opción.
 - Panel adaptado al celular, instalable en la pantalla de inicio (manifest + service worker).
-- Visualización: gráficos de kilos vendidos por gusto (ranking por categoría y comparación) y ventas en el tiempo (día/semana/mes/año, por categoría o por gusto), con tabla y descarga para Excel. Endpoints `/api/admin/stats/*`.
+- Visualización: gráficos de kilos vendidos por gusto (ranking por categoría y comparación) y ventas en el tiempo (día/semana/mes/año, por categoría o por gusto), con tabla y descarga para Excel. También efecto vitrina, horarios y días, tamaños, servido extra y mermas, días de stock por balde y comparación con el período anterior. Endpoints `/api/admin/stats/*`.
 
 ## Cómo se calcula el stock
 

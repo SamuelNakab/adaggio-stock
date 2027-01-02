@@ -17,6 +17,12 @@ import { Loading } from './components/ui.jsx';
 // Los gráficos se cargan solo cuando se abren (la librería de gráficos es pesada).
 const KilosPorGusto = lazy(() => import('./pages/viz/KilosPorGusto.jsx'));
 const VentasEnElTiempo = lazy(() => import('./pages/viz/VentasEnElTiempo.jsx'));
+const VizVitrina = lazy(() => import('./pages/viz/Vitrina.jsx'));
+const VizHorarios = lazy(() => import('./pages/viz/Horarios.jsx'));
+const VizTamanos = lazy(() => import('./pages/viz/Tamanos.jsx'));
+const VizMermas = lazy(() => import('./pages/viz/Mermas.jsx'));
+const VizBaldes = lazy(() => import('./pages/viz/Baldes.jsx'));
+const VizComparacion = lazy(() => import('./pages/viz/Comparacion.jsx'));
 
 export default function App() {
   const [user, setUser] = useState(undefined); // undefined = cargando, null = sin sesión
@@ -50,6 +56,12 @@ export default function App() {
         <Route path="/visualizacion" element={<Visualizacion />} />
         <Route path="/visualizacion/gustos" element={<Suspense fallback={<Loading />}><KilosPorGusto /></Suspense>} />
         <Route path="/visualizacion/tiempo" element={<Suspense fallback={<Loading />}><VentasEnElTiempo /></Suspense>} />
+        <Route path="/visualizacion/vitrina" element={<Suspense fallback={<Loading />}><VizVitrina /></Suspense>} />
+        <Route path="/visualizacion/horarios" element={<Suspense fallback={<Loading />}><VizHorarios /></Suspense>} />
+        <Route path="/visualizacion/tamanos" element={<Suspense fallback={<Loading />}><VizTamanos /></Suspense>} />
+        <Route path="/visualizacion/mermas" element={<Suspense fallback={<Loading />}><VizMermas /></Suspense>} />
+        <Route path="/visualizacion/baldes" element={<Suspense fallback={<Loading />}><VizBaldes /></Suspense>} />
+        <Route path="/visualizacion/comparacion" element={<Suspense fallback={<Loading />}><VizComparacion /></Suspense>} />
         <Route path="/mermas" element={<Mermas />} />
         <Route path="/sabores" element={<Sabores />} />
         <Route path="/complementos" element={<Complementos />} />

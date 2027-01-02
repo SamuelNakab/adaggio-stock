@@ -9,7 +9,9 @@ import {
   stockOverview, toppingOverview, listLoads, createLoad, approveLoad, rejectLoad, addWaste, adjustStock, recentMovements, voidOrderAdmin,
 } from '../services/stock.js';
 import { runBackup, listBackups, backupStore, KEEP } from '../services/backup.js';
-import { statsMeta, salesByFlavor, salesTimeline } from '../services/stats.js';
+import {
+  statsMeta, salesByFlavor, salesTimeline, vitrinaEffect, vitrinaShare, hoursHeatmap, bySize, losses, runway,
+} from '../services/stats.js';
 import { vapidKeys, subscribe, listSubscriptions, removeSubscription } from '../services/push.js';
 import {
   createTopping, updateTopping, loadTopping, adjustTopping, recentToppingMovements, setComposition,
@@ -414,8 +416,33 @@ r.get('/stats/timeline', async (req, res) => {
     group: z.enum(['day', 'week', 'month', 'year']),
     category_id: z.coerce.number().int().positive().optional(),
     flavor_id: z.coerce.number().int().positive().optional(),
+    size: z.string().max(40).optional(),
   }), req.query);
-  res.json(await salesTimeline({ from: q.from, to: q.to, group: q.group, categoryId: q.category_id ?? null, flavorId: q.flavor_id ?? null }));
+  res.json(await salesTimeline({
+    from: q.from, to: q.to, group: q.group, categoryId: q.category_id ?? null, flavorId: q.flavor_id ?? null, sizeCode: q.size ?? null,
+  }));
+});
+
+const rangeQ = z.object({ from: isoDate, to: isoDate });
+r.get('/stats/vitrina', async (req, res) => {
+  res.json(await vitrinaEffect(parse(rangeQ, req.query)));
+});
+r.get('/stats/vitrina-share', async (req, res) => {
+  const q = parse(rangeQ.extend({ group: z.enum(['day', 'week', 'month', 'year']) }), req.query);
+  res.json(await vitrinaShare(q));
+});
+r.get('/stats/hours', async (req, res) => {
+  res.json(await hoursHeatmap(parse(rangeQ, req.query)));
+});
+r.get('/stats/sizes', async (req, res) => {
+  res.json(await bySize(parse(rangeQ, req.query)));
+});
+r.get('/stats/losses', async (req, res) => {
+  res.json(await losses(parse(rangeQ, req.query)));
+});
+r.get('/stats/runway', async (req, res) => {
+  const q = parse(z.object({ days: z.coerce.number().int().min(3).max(90).default(14) }), req.query);
+  res.json(await runway(q));
 });
 
 // ---------- Copias de seguridad ----------

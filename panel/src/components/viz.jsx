@@ -1,10 +1,12 @@
 // Piezas compartidas de la pantalla Visualización: filtros, gráficos y tabla.
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Bar, BarChart, CartesianGrid, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
 
 export const BAR = '#73122C';
+export const BAR_SOFT = '#CDB9A3';
 const GRID = '#EDE3D3';
 const MUTED = '#7A6A5C';
 const TEXT = '#2B211B';
@@ -23,22 +25,69 @@ export const weekStart = (s) => { const d = toDate(s); const wd = (d.getUTCDay()
 export const dmy = (s) => (s ? `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}` : '—');
 export const monthName = (s) => MONTHS[Number(s.slice(5, 7)) - 1];
 
+const DOW = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+/** "dom 04/01" */
+export const dowDm = (s) => `${DOW[toDate(s).getUTCDay()]} ${s.slice(8, 10)}/${s.slice(5, 7)}`;
+
+/** Atajos de fechas comunes a varias pantallas. */
+export function rangePresets(meta) {
+  const t = meta.today;
+  const list = [
+    { label: 'Hoy', from: t, to: t },
+    { label: 'Últimos 7 días', from: addDays(t, -6), to: t },
+    { label: 'Últimos 30 días', from: addDays(t, -29), to: t },
+    { label: 'Este mes', from: monthStart(t), to: t },
+    { label: 'Mes pasado', from: addMonths(t, -1), to: monthEnd(addMonths(t, -1)) },
+    { label: 'Este año', from: yearStart(t), to: t },
+  ];
+  if (meta.first_date) list.push({ label: 'Desde el inicio', from: meta.first_date, to: t });
+  return list;
+}
+/** Últimos 30 días (o desde el primer dato, si es más reciente). */
+export const defaultRange = (meta) => ({
+  from: meta.first_date && meta.first_date > addDays(meta.today, -29) ? meta.first_date : addDays(meta.today, -29),
+  to: meta.today,
+});
+
+/** Cabecera de cada pantalla de gráficos. */
+export function VizHeader({ title, sub }) {
+  return (
+    <div>
+      <Link to="/visualizacion" className="back-link">← Visualización</Link>
+      <h1>{title}</h1>
+      {sub && <p className="sub">{sub}</p>}
+    </div>
+  );
+}
+
+/** Carga datos de la API cada vez que cambia la dirección. */
+export function useApi(url, apiFn) {
+  const [state, setState] = useState({ data: null, error: '', loading: true });
+  useEffect(() => {
+    if (!url) return undefined;
+    let alive = true;
+    setState((s) => ({ ...s, loading: true, error: '' }));
+    apiFn(url).then((data) => alive && setState({ data, error: '', loading: false }))
+      .catch((e) => alive && setState({ data: null, error: e.message, loading: false }));
+    return () => { alive = false; };
+  }, [url]);
+  return state;
+}
+
+export const pctLabel = (v, d = 1) => (v === null || v === undefined ? '—' : `${Number(v).toLocaleString('es-AR', { maximumFractionDigits: d })} %`);
+/** "+12,3 %" / "−4 %" con flecha. */
+export function Delta({ now, before }) {
+  if (!before) return <span className="delta">{now ? 'nuevo' : '—'}</span>;
+  const d = ((now - before) / before) * 100;
+  const up = d >= 0;
+  return <span className={`delta ${up ? 'up' : 'down'}`}>{up ? '▲' : '▼'} {up ? '+' : '−'}{Math.abs(d).toLocaleString('es-AR', { maximumFractionDigits: 1 })} %</span>;
+}
+
 // ---------- Números ----------
 
 /** gramos -> "12,5 kg" (hasta 2 decimales) */
 export const kgLabel = (g) => `${(g / 1000).toLocaleString('es-AR', { maximumFractionDigits: 2 })} kg`;
-const kgTick = (kgVal) => kgVal.toLocaleString('es-AR', { maximumFractionDigits: 1 });
 const kgCsv = (g) => (g / 1000).toLocaleString('es-AR', { minimumFractionDigits: 3, maximumFractionDigits: 3, useGrouping: false });
-
-/** Marcas redondas para el eje de kilos: 0, 5, 10, 15… (o 0, 0,5, 1…). */
-export function niceTicks(maxKg) {
-  if (!(maxKg > 0)) return [0, 1];
-  const raw = maxKg / 4;
-  const mag = 10 ** Math.floor(Math.log10(raw));
-  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((x) => x >= raw);
-  const n = Math.ceil(maxKg / step);
-  return Array.from({ length: n + 1 }, (_, i) => Math.round(i * step * 1000) / 1000);
-}
 
 export function useIsMobile() {
   const q = '(max-width: 800px)';
@@ -130,20 +179,35 @@ export function FlavorPicker({ categories, selected, onChange, max = 12, single 
 
 // ---------- Gráficos ----------
 
-function TipBox({ active, payload, title }) {
+const num = (v, d = 1) => Number(v).toLocaleString('es-AR', { maximumFractionDigits: d });
+
+/** Qué se grafica: cómo sacar el número de cada fila y cómo escribirlo. */
+export const METRICS = {
+  kg: { value: (r) => r.grams / 1000, label: (v) => `${num(v, 2)} kg`, short: (v) => num(v, v >= 100 ? 0 : 1), tick: (v) => num(v, 1), note: 'Kilos vendidos' },
+  orders: { value: (r) => r.orders, label: (v) => `${num(v, 0)}`, short: (v) => num(v, 0), tick: (v) => num(v, 0), note: 'Cantidad de pedidos' },
+  pct: { value: (r) => r.pct ?? 0, label: (v) => `${num(v, 1)} %`, short: (v) => `${num(v, 0)}%`, tick: (v) => `${num(v, 0)}%`, note: 'Porcentaje' },
+  days: { value: (r) => r.days_left ?? 0, label: (v) => `${num(v, 1)} días`, short: (v) => num(v, 1), tick: (v) => num(v, 0), note: 'Días que quedan' },
+};
+const metricOf = (m) => (typeof m === 'string' ? METRICS[m] : m);
+
+function TipBox({ active, payload, title, lines }) {
   if (!active || !payload?.length) return null;
   const d = payload[0].payload;
   return (
     <div className="viz-tip">
       <div className="viz-tip-t">{title ? title(d) : d.name}</div>
-      <div><strong>{kgLabel(d.grams)}</strong> vendidos</div>
-      {d.orders !== undefined && <div className="small">{d.orders} {d.orders === 1 ? 'pedido' : 'pedidos'}</div>}
-      {d.share !== undefined && <div className="small">{d.share.toLocaleString('es-AR', { maximumFractionDigits: 1 })} % del total</div>}
+      {lines ? lines(d).map((l, i) => <div key={i} className={i ? 'small' : ''}>{l}</div>) : (
+        <>
+          <div><strong>{kgLabel(d.grams)}</strong> vendidos</div>
+          {d.orders !== undefined && <div className="small">{d.orders} {d.orders === 1 ? 'pedido' : 'pedidos'}</div>}
+          {d.share !== undefined && d.share !== null && <div className="small">{num(d.share)} % del total</div>}
+        </>
+      )}
     </div>
   );
 }
 
-/** Nombre del sabor partido en hasta 2 renglones, a la izquierda de la barra. */
+/** Nombre partido en hasta 3 renglones, a la izquierda de la barra. */
 function NameTick({ x, y, payload, width }) {
   const words = String(payload.value).split(' ');
   const maxChars = Math.max(8, Math.floor(width / 7.2));
@@ -163,84 +227,184 @@ function NameTick({ x, y, payload, width }) {
   );
 }
 
-/** Kilos al final de la barra, en un solo renglón. */
-function EndLabel({ x, y, width, height, value }) {
-  return <text x={x + width + 6} y={y + height / 2} dy={4} fill={TEXT} fontSize={12} fontWeight={600}>{kgLabel(value)}</text>;
+/** Marcas redondas para el eje: 0, 5, 10… (o 0, 0,5, 1…). */
+export function niceTicks(max) {
+  if (!(max > 0)) return [0, 1];
+  const raw = max / 4;
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((x) => x >= raw);
+  const n = Math.ceil(max / step);
+  return Array.from({ length: n + 1 }, (_, i) => Math.round(i * step * 1000) / 1000);
 }
 
-/** Barras horizontales: un sabor por fila, con los kilos al final de cada barra. */
-export function HBarChart({ rows, emptyText = 'Sin ventas en este período.', allowZero = false }) {
+/** Barras horizontales: una fila por sabor (o tamaño, etc.), con el número al final de cada barra. */
+export function HBarChart({ rows, emptyText = 'Sin ventas en este período.', allowZero = false, metric = 'kg', tip, labelFor }) {
   const mobile = useIsMobile();
+  const M = metricOf(metric);
   const nameW = mobile ? 118 : 180;
-  if (!rows.length || (!allowZero && rows.every((r) => !r.grams))) return <p className="viz-empty">{emptyText}</p>;
-  const data = rows.map((r) => ({ ...r, kg: r.grams / 1000 }));
-  const ticks = niceTicks(Math.max(...data.map((d) => d.kg)));
+  const data = rows.map((r) => ({ ...r, v: M.value(r) }));
+  if (!data.length || (!allowZero && data.every((r) => !r.v))) return <p className="viz-empty">{emptyText}</p>;
+  const ticks = niceTicks(Math.max(...data.map((d) => d.v)));
   const height = data.length * (mobile ? 46 : 40) + 36;
+  const text = (d) => (labelFor ? labelFor(d) : M.label(d.v));
+  const End = ({ x, y, width, height: h, index }) => (
+    <text x={x + width + 6} y={y + h / 2} dy={4} fill={TEXT} fontSize={12} fontWeight={600}>{text(data[index])}</text>
+  );
   return (
-    <div className="viz-chart" role="img" aria-label={`Gráfico de barras: ${rows.map((r) => `${r.name} ${kgLabel(r.grams)}`).join(', ')}`}>
+    <div className="viz-chart" role="img" aria-label={`Gráfico de barras: ${data.map((d) => `${d.name} ${text(d)}`).join(', ')}`}>
       <ResponsiveContainer width="100%" height={height}>
-        <BarChart data={data} layout="vertical" margin={{ top: 4, right: 72, left: 0, bottom: 4 }} barCategoryGap={8}>
+        <BarChart data={data} layout="vertical" margin={{ top: 4, right: mobile ? 84 : 110, left: 0, bottom: 4 }} barCategoryGap={8}>
           <CartesianGrid horizontal={false} stroke={GRID} />
-          <XAxis type="number" ticks={ticks} domain={[0, ticks[ticks.length - 1]]} tickFormatter={kgTick} axisLine={false} tickLine={false} tick={{ fill: MUTED, fontSize: 12 }} />
+          <XAxis type="number" ticks={ticks} domain={[0, ticks[ticks.length - 1]]} tickFormatter={M.tick} axisLine={false} tickLine={false} tick={{ fill: MUTED, fontSize: 12 }} />
           <YAxis type="category" dataKey="name" width={nameW} tickLine={false} axisLine={false} interval={0}
             tick={(p) => <NameTick {...p} width={nameW - 12} />} />
-          <Tooltip cursor={{ fill: 'rgba(115,18,44,0.06)' }} content={<TipBox />} />
-          <Bar dataKey="kg" fill={BAR} radius={[0, 4, 4, 0]} maxBarSize={24} isAnimationActive={false} minPointSize={0}>
-            <LabelList dataKey="grams" content={<EndLabel />} />
+          <Tooltip cursor={{ fill: 'rgba(115,18,44,0.06)' }} content={<TipBox lines={tip} />} />
+          <Bar dataKey="v" fill={BAR} radius={[0, 4, 4, 0]} maxBarSize={24} isAnimationActive={false}>
+            <LabelList dataKey="v" content={<End />} />
           </Bar>
         </BarChart>
       </ResponsiveContainer>
-      <p className="viz-axis-note">Kilos vendidos</p>
+      <p className="viz-axis-note">{M.note}</p>
+    </div>
+  );
+}
+
+/** Barras horizontales de a dos por fila (por ejemplo "antes" y "ahora"), con leyenda. */
+export function PairHBarChart({ rows, a, b, metric = 'kg', emptyText = 'Sin datos en este período.', tip }) {
+  const mobile = useIsMobile();
+  const M = metricOf(metric);
+  const nameW = mobile ? 118 : 180;
+  if (!rows.length) return <p className="viz-empty">{emptyText}</p>;
+  const data = rows.map((r) => ({ ...r, va: a.value(r) ?? 0, vb: b.value(r) ?? 0 }));
+  const ticks = niceTicks(Math.max(...data.flatMap((d) => [d.va, d.vb])));
+  const height = data.length * (mobile ? 58 : 52) + 36;
+  const End = (key) => function EndLabel({ x, y, width, height: h, index }) {
+    const v = data[index][key];
+    return <text x={x + width + 6} y={y + h / 2} dy={4} fill={TEXT} fontSize={11.5} fontWeight={600}>{M.label(v)}</text>;
+  };
+  return (
+    <div className="viz-chart">
+      <div className="viz-legend">
+        <span><i style={{ background: a.color }} />{a.label}</span>
+        <span><i style={{ background: b.color }} />{b.label}</span>
+      </div>
+      <ResponsiveContainer width="100%" height={height}>
+        <BarChart data={data} layout="vertical" margin={{ top: 4, right: mobile ? 84 : 110, left: 0, bottom: 4 }} barCategoryGap={10} barGap={2}>
+          <CartesianGrid horizontal={false} stroke={GRID} />
+          <XAxis type="number" ticks={ticks} domain={[0, ticks[ticks.length - 1]]} tickFormatter={M.tick} axisLine={false} tickLine={false} tick={{ fill: MUTED, fontSize: 12 }} />
+          <YAxis type="category" dataKey="name" width={nameW} tickLine={false} axisLine={false} interval={0}
+            tick={(p) => <NameTick {...p} width={nameW - 12} />} />
+          <Tooltip cursor={{ fill: 'rgba(115,18,44,0.06)' }} content={<TipBox lines={tip} />} />
+          <Bar dataKey="va" name={a.label} fill={a.color} radius={[0, 4, 4, 0]} maxBarSize={18} isAnimationActive={false}>
+            <LabelList dataKey="va" content={End('va')} />
+          </Bar>
+          <Bar dataKey="vb" name={b.label} fill={b.color} radius={[0, 4, 4, 0]} maxBarSize={18} isAnimationActive={false}>
+            <LabelList dataKey="vb" content={End('vb')} />
+          </Bar>
+        </BarChart>
+      </ResponsiveContainer>
+      <p className="viz-axis-note">{M.note}</p>
     </div>
   );
 }
 
 /** Columnas: una por día, semana, mes o año. */
-export function ColumnChart({ buckets, emptyText = 'Sin ventas en este período.' }) {
+export function ColumnChart({ buckets, emptyText = 'Sin ventas en este período.', metric = 'kg', tip }) {
   const mobile = useIsMobile();
+  const M = metricOf(metric);
   const scroller = useRef(null);
   // Arranca mostrando lo más reciente (a la derecha).
   useEffect(() => {
     const el = scroller.current;
     if (el) el.scrollLeft = el.scrollWidth;
   }, [buckets]);
-  if (!buckets.length || buckets.every((b) => !b.grams)) return <p className="viz-empty">{emptyText}</p>;
-  const data = buckets.map((b) => ({ ...b, name: b.label, kg: b.grams / 1000 }));
+  const data = buckets.map((b) => ({ ...b, name: b.label, v: M.value(b) }));
+  if (!data.length || data.every((b) => !b.v)) return <p className="viz-empty">{emptyText}</p>;
   const n = data.length;
   const slot = mobile ? 30 : 24;
   const minW = n * slot + 60;
   const scrolls = mobile ? n > 9 : n > 40;
-  const ticks = niceTicks(Math.max(...data.map((d) => d.kg)));
-  // Cada barra lleva su número (con 1 decimal) mientras entre; si no, se marca la más alta.
   const showLabels = mobile || n <= 45;
-  const short = (g) => (g ? (g / 1000).toLocaleString('es-AR', { maximumFractionDigits: g >= 100000 ? 0 : 1 }) : '');
   const tilt = n > (mobile ? 5 : 10);
-  const maxG = Math.max(...data.map((d) => d.grams));
+  const ticks = niceTicks(Math.max(...data.map((d) => d.v)));
+  const maxV = Math.max(...data.map((d) => d.v));
   return (
     <div>
-    <div className="viz-scroll" ref={scroller}>
-      <div style={{ minWidth: minW }} role="img" aria-label={`Gráfico de columnas: ${data.map((d) => `${d.range_label} ${kgLabel(d.grams)}`).join(', ')}`}>
-        <ResponsiveContainer width="100%" height={300}>
-          <BarChart data={data} margin={{ top: 24, right: 8, left: 0, bottom: tilt ? 24 : 4 }} barCategoryGap="20%">
-            <CartesianGrid vertical={false} stroke={GRID} />
-            <XAxis dataKey="name" interval={0} tickLine={false} axisLine={{ stroke: GRID }}
-              tick={{ fill: MUTED, fontSize: 12 }} angle={tilt ? -40 : 0} textAnchor={tilt ? 'end' : 'middle'} height={tilt ? 56 : 30} />
-            <YAxis ticks={ticks} domain={[0, ticks[ticks.length - 1]]} tickFormatter={kgTick} width={44} axisLine={false} tickLine={false} tick={{ fill: MUTED, fontSize: 12 }} />
-            <Tooltip cursor={{ fill: 'rgba(115,18,44,0.06)' }} content={<TipBox title={(d) => d.range_label} />} />
-            <Bar dataKey="kg" fill={BAR} radius={[4, 4, 0, 0]} maxBarSize={24} isAnimationActive={false}>
-              {showLabels && <LabelList dataKey="grams" position="top" formatter={short} style={{ fill: TEXT, fontSize: 10.5, fontWeight: 600 }} />}
-              {!showLabels && maxG > 0 && (
-                <LabelList dataKey="grams" position="top" formatter={(g) => (g === maxG ? kgLabel(g).replace(' kg', '') : '')} style={{ fill: TEXT, fontSize: 11, fontWeight: 600 }} />
-              )}
-            </Bar>
-          </BarChart>
-        </ResponsiveContainer>
+      <div className="viz-scroll" ref={scroller}>
+        <div style={{ minWidth: minW }} role="img" aria-label={`Gráfico de columnas: ${data.map((d) => `${d.range_label} ${M.label(d.v)}`).join(', ')}`}>
+          <ResponsiveContainer width="100%" height={300}>
+            <BarChart data={data} margin={{ top: 24, right: 8, left: 0, bottom: tilt ? 24 : 4 }} barCategoryGap="20%">
+              <CartesianGrid vertical={false} stroke={GRID} />
+              <XAxis dataKey="name" interval={0} tickLine={false} axisLine={{ stroke: GRID }}
+                tick={{ fill: MUTED, fontSize: 12 }} angle={tilt ? -40 : 0} textAnchor={tilt ? 'end' : 'middle'} height={tilt ? 56 : 30} />
+              <YAxis ticks={ticks} domain={[0, ticks[ticks.length - 1]]} tickFormatter={M.tick} width={48} axisLine={false} tickLine={false} tick={{ fill: MUTED, fontSize: 12 }} />
+              <Tooltip cursor={{ fill: 'rgba(115,18,44,0.06)' }} content={<TipBox title={(d) => d.range_label} lines={tip || ((d) => [M.label(d.v)])} />} />
+              <Bar dataKey="v" fill={BAR} radius={[4, 4, 0, 0]} maxBarSize={24} isAnimationActive={false}>
+                <LabelList dataKey="v" position="top" formatter={(v) => (v && (showLabels || v === maxV) ? M.short(v) : '')} style={{ fill: TEXT, fontSize: 10.5, fontWeight: 600 }} />
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
       </div>
-    </div>
       <p className="viz-axis-note">
-        Kilos vendidos{!showLabels ? ' · se marca el período más alto; tocá una barra para ver su valor' : ''}
+        {M.note}{!showLabels ? ' · se marca el período más alto; tocá una barra para ver su valor' : ''}
         {scrolls ? ' · deslizá el gráfico hacia los costados para ver todos los períodos' : ''}
       </p>
+    </div>
+  );
+}
+
+/** Mapa de calor: filas = días de la semana, columnas = horas. Más oscuro = más movimiento. */
+export function Heatmap({ rows, cols, value, fmt, colLabel, rowLabel, note }) {
+  const scroller = useRef(null);
+  const all = rows.flatMap((r) => cols.map((c) => value(r, c) || 0));
+  const max = Math.max(0, ...all);
+  // En pantallas angostas, arranca mostrando la franja con más movimiento.
+  const colSums = cols.map((c) => rows.reduce((a, r) => a + (value(r, c) || 0), 0));
+  const peakCol = colSums.indexOf(Math.max(...colSums, 0));
+  useEffect(() => {
+    const el = scroller.current;
+    if (el && el.scrollWidth > el.clientWidth) el.scrollLeft = Math.max(0, 60 + peakCol * 40 - el.clientWidth / 2);
+  }, [peakCol, cols.length]);
+  if (!max) return <p className="viz-empty">Sin pedidos en este período.</p>;
+  // Escala de un solo color: de crema (poco) a bordó (mucho).
+  const from = [243, 235, 221];
+  const to = [115, 18, 44];
+  const color = (v) => {
+    if (!v) return '#fbf8f3';
+    const t = 0.15 + 0.85 * (v / max);
+    const c = from.map((f, i) => Math.round(f + (to[i] - f) * t));
+    return `rgb(${c.join(',')})`;
+  };
+  return (
+    <div>
+      <div className="viz-scroll" ref={scroller}>
+        <table className="heat" style={{ minWidth: cols.length * 40 + 90 }}>
+          <thead><tr><th scope="col" />{cols.map((c) => <th key={c} scope="col">{colLabel(c)}</th>)}</tr></thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={rowLabel(r)}>
+                <th scope="row">{rowLabel(r)}</th>
+                {cols.map((c) => {
+                  const v = value(r, c) || 0;
+                  const dark = v / max > 0.55;
+                  return (
+                    <td key={c} style={{ background: color(v), color: dark ? '#fff' : TEXT }} title={`${rowLabel(r)} ${colLabel(c)}: ${fmt(v)}`}>
+                      {v ? fmt(v, true) : ''}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="heat-scale">
+        <span>Menos</span>
+        {[0.15, 0.35, 0.55, 0.75, 1].map((t) => <i key={t} style={{ background: color(t * max) }} />)}
+        <span>Más</span>
+        {note && <span className="small" style={{ marginLeft: 8 }}>{note}</span>}
+      </div>
     </div>
   );
 }
