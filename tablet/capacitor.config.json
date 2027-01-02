@@ -7,6 +7,14 @@
     "webContentsDebuggingEnabled": false
   },
   "plugins": {
-    "SplashScreen": { "launchShowDuration": 0 }
+    "SplashScreen": {
+      "launchShowDuration": 0
+    }
+  },
+  "server": {
+    "androidScheme": "https",
+    "allowNavigation": [
+      "api-production-0d4c1c71.up.railway.app"
+    ]
   }
 }

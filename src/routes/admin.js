@@ -3,7 +3,7 @@ import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import { query } from '../db.js';
 import {
-  SESSION_COOKIE, checkAdminCredentials, createSession, destroySession, requireAdmin, changeAdminPassword, changeAdminAccount, adminAccount, createPairingCode,
+  SESSION_COOKIE, checkAdminCredentials, createSession, destroySession, requireAdmin, changeAdminPassword, changeAdminAccount, adminAccount, consumeAdminTicket, createPairingCode,
 } from '../auth.js';
 import {
   stockOverview, toppingOverview, listLoads, createLoad, approveLoad, rejectLoad, addWaste, adjustStock, recentMovements, voidOrderAdmin,
@@ -54,6 +54,25 @@ r.post('/logout', async (req, res) => {
   await destroySession(req.cookies?.[SESSION_COOKIE]);
   res.clearCookie(SESSION_COOKIE, cookieOpts());
   res.json({ ok: true });
+});
+
+/** Minutos que dura la sesión del panel abierta desde la tablet. */
+export const TABLET_SESSION_MINUTES = 30;
+/** A dónde puede volver el panel: solo a la app de la tablet. */
+const TABLET_BACK = ['https://localhost/', 'capacitor://localhost/', 'http://localhost/'];
+
+/** Entrada al panel desde la tablet con un pase de un solo uso. */
+r.get('/tablet-login', async (req, res) => {
+  const back = TABLET_BACK.includes(String(req.query.back || '')) ? String(req.query.back) : TABLET_BACK[0];
+  if (!(await consumeAdminTicket(req.query.ticket))) {
+    return res.status(401).type('html').send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<body style="font-family:sans-serif;background:#F3EBDD;color:#2B211B;display:grid;place-items:center;height:100vh;margin:0;text-align:center">
+<div><h1 style="color:#73122C">El pase venció</h1><p>Volvé a la tablet y abrí el panel de nuevo desde el menú del administrador.</p>
+<p><a href="${back}" style="display:inline-block;background:#73122C;color:#fff;padding:14px 24px;border-radius:12px;text-decoration:none;font-weight:600">Volver a la tablet</a></p></div></body>`);
+  }
+  const { token, maxAgeMs } = await createSession({ minutes: TABLET_SESSION_MINUTES });
+  res.cookie(SESSION_COOKIE, token, { ...cookieOpts(maxAgeMs), sameSite: 'lax' });
+  res.redirect(302, `/stock?tablet=1&back=${encodeURIComponent(back)}`);
 });
 
 r.use(requireAdmin);

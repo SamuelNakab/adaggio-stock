@@ -2,7 +2,8 @@ import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import { query } from '../db.js';
-import { pairDevice, requireDevice, checkAdminCredentials, adminAccount } from '../auth.js';
+import { unauthorized } from '../errors.js';
+import { pairDevice, requireDevice, checkAdminCredentials, adminAccount, createAdminTicket } from '../auth.js';
 import { createOrder, lastOrder, voidLastOrder, createLoad, listLoads, stockOverview } from '../services/stock.js';
 import { getDisplay, isInDisplay } from '../services/display.js';
 import { badRequest } from '../errors.js';
@@ -105,6 +106,16 @@ r.post('/verify-admin', kioskLimiter, async (req, res) => {
   const b = parse(z.object({ password: z.string().min(1).max(200) }), req.body);
   const ok = await checkAdminCredentials((await adminAccount()).user, b.password);
   res.status(ok ? 200 : 401).json({ ok });
+});
+
+/** Abrir el panel desde la tablet: con la contraseña, devuelve la dirección para entrar sin volver a loguearse. */
+r.post('/admin-ticket', kioskLimiter, async (req, res) => {
+  const b = parse(z.object({ password: z.string().min(1).max(200) }), req.body);
+  if (!(await checkAdminCredentials((await adminAccount()).user, b.password))) {
+    throw unauthorized('CONTRASENA_INCORRECTA', 'Contraseña incorrecta');
+  }
+  const ticket = await createAdminTicket(req.device.id);
+  res.json({ ok: true, path: `/api/admin/tablet-login?ticket=${encodeURIComponent(ticket)}` });
 });
 
 export default r;

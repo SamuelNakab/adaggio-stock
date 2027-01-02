@@ -62,10 +62,30 @@ export async function changeAdminPassword(current, next) {
   return changeAdminAccount({ current, nextPassword: next });
 }
 
-export async function createSession() {
+/** Sesión del panel. Por defecto dura 30 días; desde la tablet, unos minutos. */
+export async function createSession({ minutes } = {}) {
   const token = newToken();
-  await query(`INSERT INTO admin_sessions (token_hash, expires_at) VALUES ($1, now() + interval '${SESSION_DAYS} days')`, [sha256(token)]);
-  return { token, maxAgeMs: SESSION_DAYS * 24 * 3600e3 };
+  const mins = minutes || SESSION_DAYS * 24 * 60;
+  await query(`INSERT INTO admin_sessions (token_hash, expires_at) VALUES ($1, now() + make_interval(mins => $2))`, [sha256(token), mins]);
+  return { token, maxAgeMs: mins * 60e3 };
+}
+
+/** Pase de un solo uso (vence en 60 segundos) para abrir el panel desde la tablet. */
+export async function createAdminTicket(deviceId) {
+  const token = newToken();
+  await query('DELETE FROM admin_tickets WHERE expires_at < now() - interval \'1 day\'');
+  await query(`INSERT INTO admin_tickets (token_hash, device_id, expires_at) VALUES ($1, $2, now() + interval '60 seconds')`, [sha256(token), deviceId]);
+  return token;
+}
+
+/** Usa el pase: devuelve true una sola vez, y solo si no venció. */
+export async function consumeAdminTicket(token) {
+  if (!token) return false;
+  const { rowCount } = await query(
+    'UPDATE admin_tickets SET used_at = now() WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now()',
+    [sha256(String(token))],
+  );
+  return rowCount === 1;
 }
 
 export async function destroySession(token) {

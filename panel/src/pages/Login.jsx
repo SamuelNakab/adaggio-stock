@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api } from '../api.js';
+import { tabletBack, backToTablet } from '../tablet.js';
 import { Notice } from '../components/ui.jsx';
 
 export default function Login({ onLogin }) {
@@ -37,6 +38,9 @@ export default function Login({ onLogin }) {
         </div>
         <Notice kind="error">{error}</Notice>
         <button className="btn" disabled={busy}>{busy ? 'Entrando…' : 'Ingresar'}</button>
+        {tabletBack() && (
+          <button type="button" className="btn ghost" onClick={backToTablet}>Volver a la tablet</button>
+        )}
       </form>
     </div>
   );

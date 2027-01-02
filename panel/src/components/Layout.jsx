@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
+import { tabletBack, backToTablet, TABLET_IDLE_MS } from '../tablet.js';
 
 const LINKS = [
   ['/stock', 'Stock'],
@@ -33,11 +34,24 @@ export default function Layout({ onLogout }) {
   useEffect(() => { setMenuOpen(false); }, [location.pathname]);
   const current = LINKS.find(([to]) => location.pathname.startsWith(to))?.[1] || '';
 
+  const fromTablet = tabletBack();
   const logout = async () => {
+    if (fromTablet) return backToTablet();
     await api('/logout', { method: 'POST' }).catch(() => {});
     onLogout();
     navigate('/login', { replace: true });
   };
+
+  // Desde la tablet: si nadie toca la pantalla por 5 minutos, se cierra y vuelve a la app.
+  useEffect(() => {
+    if (!fromTablet) return undefined;
+    let timer;
+    const reset = () => { clearTimeout(timer); timer = setTimeout(backToTablet, TABLET_IDLE_MS); };
+    const evs = ['pointerdown', 'keydown', 'wheel', 'touchstart'];
+    evs.forEach((e) => window.addEventListener(e, reset, { passive: true }));
+    reset();
+    return () => { clearTimeout(timer); evs.forEach((e) => window.removeEventListener(e, reset)); };
+  }, [fromTablet]);
 
   return (
     <div className="layout">
@@ -57,10 +71,16 @@ export default function Layout({ onLogout }) {
               {to === '/validar' && pending > 0 && <span className="badge">{pending}</span>}
             </NavLink>
           ))}
-          <button type="button" className="logout" onClick={logout}>Cerrar sesión</button>
+          <button type="button" className="logout" onClick={logout}>{fromTablet ? 'Volver a la tablet' : 'Cerrar sesión'}</button>
         </div>
       </nav>
       <main className="main">
+        {fromTablet && (
+          <div className="tablet-bar">
+            <span><strong>Panel abierto desde la tablet.</strong> Se cierra solo a los 5 minutos sin usarlo.</span>
+            <button type="button" className="btn" onClick={backToTablet}>Volver a la tablet</button>
+          </div>
+        )}
         <Outlet context={{ refreshPending: () => api('/stock-loads?status=pending').then((d) => setPending(d.loads.length)).catch(() => {}) }} />
       </main>
     </div>
